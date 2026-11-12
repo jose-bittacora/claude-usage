@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consumo de Claude</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f5f2; --surface: #fcfcfb; --surface-2: #efeee9; --border: #dedcd5;
+  --text: #0b0b0b; --text-2: #52514e; --muted: #7a7973;
+  --accent: #2a78d6; --accent-soft: #2a78d61f; --bar: #2a78d6; --bar-2: #eb6834;
+  --grid: #e6e4de;
+  --warn: #b26b00; --warn-soft: #eda10026;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #121211; --surface: #1a1a19; --surface-2: #232321; --border: #33332f;
+    --text: #f0efec; --text-2: #c3c2b7; --muted: #8f8e86;
+    --accent: #3987e5; --accent-soft: #3987e526; --bar: #3987e5; --bar-2: #d95926;
+    --grid: #2a2a27;
+    --warn: #f0b542; --warn-soft: #c9850033;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #121211; --surface: #1a1a19; --surface-2: #232321; --border: #33332f;
+  --text: #f0efec; --text-2: #c3c2b7; --muted: #8f8e86;
+  --accent: #3987e5; --accent-soft: #3987e526; --bar: #3987e5; --bar-2: #d95926;
+  --grid: #2a2a27;
+  --warn: #f0b542; --warn-soft: #c9850033;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { padding: 20px 24px 8px; }
+h1 { font-size: 20px; margin: 0 0 2px; }
+.sub { color: var(--muted); font-size: 12px; }
+main { padding: 0 24px 40px; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 12px 0; position: sticky; top: 0;
+  background: var(--bg); z-index: 5; border-bottom: 1px solid var(--border); }
+.controls label { display: flex; flex-direction: column; font-size: 11px; color: var(--text-2); gap: 3px; }
+select, input { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 6px; padding: 5px 8px; }
+input[type=search] { width: 220px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-height: 28px; }
+.chip { background: var(--accent-soft); color: var(--text); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 12px;
+  display: inline-flex; align-items: center; gap: 4px; max-width: 420px; }
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip button { border: 0; background: none; color: var(--text-2); cursor: pointer; font-size: 14px; padding: 0 6px; }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; margin-bottom: 10px; }
+.crumbs a { color: var(--accent); cursor: pointer; text-decoration: none; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crumbs a:hover { text-decoration: underline; }
+.crumbs .here { font-weight: 600; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crumbs .sep { color: var(--muted); }
+.crumbs .lvl { font-size: 11px; color: var(--muted); margin-right: 2px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 16px 0; }
+.kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+.kpi .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kpi .l { font-size: 12px; color: var(--text-2); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 16px; }
+.card h2 { font-size: 14px; margin: 0 0 8px; }
+#chart { position: relative; height: 180px; }
+#chart svg { width: 100%; height: 100%; display: block; }
+.tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px #0003; z-index: 20; display: none;
+  font-variant-numeric: tabular-nums; }
+.tabs { display: flex; gap: 2px; flex-wrap: wrap; border-bottom: 1px solid var(--border); margin-bottom: 10px; }
+.tabs button { font: inherit; border: 0; background: none; color: var(--text-2); padding: 8px 12px; cursor: pointer;
+  border-bottom: 2px solid transparent; }
+.tabs button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.help { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 6px 8px; border-bottom: 1px solid var(--grid); text-align: left; vertical-align: top; }
+th { position: sticky; top: 0; background: var(--surface); color: var(--text-2); font-weight: 600; cursor: pointer;
+  white-space: nowrap; user-select: none; font-size: 12px; }
+th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+th.sorted { color: var(--text); }
+tbody tr:hover { background: var(--surface-2); }
+tr.click { cursor: pointer; }
+td.text { max-width: 460px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+td.text.wide { max-width: 620px; }
+td.text.narrow { max-width: 220px; }
+td.date { white-space: nowrap; }
+.meter { display: inline-block; height: 6px; border-radius: 3px; background: var(--bar); vertical-align: middle; margin-left: 6px; }
+.meter.sub { background: var(--bar-2); }
+.muted { color: var(--muted); }
+.tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
+.warn { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--warn-soft); color: var(--warn); white-space: nowrap; font-weight: 600; }
+.more { color: var(--muted); font-size: 12px; padding: 8px; }
+a.conv { color: var(--accent); text-decoration: none; padding: 0 6px; font-weight: 600; }
+a.conv:hover { text-decoration: underline; }
+.crumbs a.conv-all { margin-left: auto; font-size: 12px; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-2); margin-top: 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+@media (max-width: 640px) { header, main { padding-left: 16px; padding-right: 16px; } input[type=search] { width: 100%; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Consumo de Claude Code</h1>
+  <div class="sub" id="meta"></div>
+</header>
+<main>
+  <div class="controls">
+    <label>Proyecto <select id="f-project"></select></label>
+    <label>Desde <input type="date" id="f-from"></label>
+    <label>Hasta <input type="date" id="f-to"></label>
+    <label>Métrica
+      <select id="f-metric">
+        <option value="total">Tokens totales</option>
+        <option value="fresh">Tokens sin caché leída</option>
+        <option value="output">Tokens de salida</option>
+        <option value="cache">Tokens leídos de caché</option>
+        <option value="time">Tiempo</option>
+      </select>
+    </label>
+    <label>Buscar <input type="search" id="f-search" placeholder="texto, tipo de agente, título…"></label>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="card">
+    <h2 id="chart-title">Por día</h2>
+    <div id="chart"></div>
+    <div class="legend"><span><i style="background:var(--bar)"></i>Sesión principal</span><span><i style="background:var(--bar-2)"></i>Subagentes</span><span style="color:var(--warn)">⚠ Día con cachés invalidadas</span></div>
+  </div>
+
+  <div class="card">
+    <nav class="crumbs" id="crumbs" aria-label="Ruta de navegación"></nav>
+    <div class="tabs" id="tabs"></div>
+    <p class="help" id="help"></p>
+    <div class="tablewrap"><table id="table"></table></div>
+    <div class="more" id="more"></div>
+  </div>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const ROW_LIMIT = 300;
+
+// ---------- utilidades ----------
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtTok = (n) => n >= 1e9 ? (n / 1e9).toFixed(2) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(Math.round(n));
+const fmtMs = (ms) => {
+  if (!ms) return "0 s";
+  const s = ms / 1000;
+  if (s < 60) return s.toFixed(s < 10 ? 1 : 0) + " s";
+  const m = s / 60;
+  if (m < 60) return Math.floor(m) + " min " + Math.round(s % 60) + " s";
+  return Math.floor(m / 60) + " h " + Math.round(m % 60) + " min";
+};
+const fmtDate = (ts) => ts ? new Date(ts).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+const dayKey = (ts) => { const d = new Date(ts); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const shortProject = (p) => { const parts = String(p).split("/").filter(Boolean); return parts.slice(-2).join("/") || p; };
+
+// usage = [input, cache_write, cache_read, output]
+const TOK = {
+  total: (u) => u[0] + u[1] + u[2] + u[3],
+  fresh: (u) => u[0] + u[1] + u[3],
+  output: (u) => u[3],
+  cache: (u) => u[2],
+};
+const state = { project: "", from: "", to: "", metric: "total", search: "", session: null, turn: null, agent: null, agentType: "", tab: "projects", sort: null };
+const tok = (u) => TOK[state.metric === "time" ? "total" : state.metric](u);
+
+// ---------- índices ----------
+const S = DATA.sessions, T = DATA.turns, A = DATA.subagents, C = DATA.calls, R = DATA.tool_runs;
+const projects = [...new Set(S.map((s) => s.project))];
+// Invalidaciones de caché por turno y por sesión (incluye las de sus subagentes)
+const CAUSE = {
+  ttl: "Caché caducada",
+  tools: "Cambio de herramientas / MCP / skills",
+  compact: "Compactación",
+  model: "Cambio de modelo",
+  mode: "Cambio de modo o permisos",
+  unknown: "Cambio en el prompt (causa desconocida)",
+};
+const causeDetail = (c) => {
+  const m = c.miss;
+  if (m.cause === "ttl") return `Pausa de ${fmtMs(m.gap)} con caché de ${m.ttl >= 3600000 ? "1 h" : "5 min"}`;
+  if (m.cause === "model") return `${m.prev_model.replace("claude-", "")} → ${c.model.replace("claude-", "")}`;
+  if (m.cause === "compact") return "Esperado: la conversación se resumió";
+  if (m.cause === "tools") return "Se cargaron o quitaron herramientas, servidores MCP o skills";
+  if (m.cause === "mode") return "Cambió el modo (plan, auto, permisos…) y con él el prompt de sistema";
+  return `Pausa de ${fmtMs(m.gap)}; algo cambió al principio del prompt`;
+};
+const MISS_TURN = new Map(), MISS_SESSION = new Map(), MISS_AGENT = new Map();
+const addMiss = (map, k, c) => { const r = map.get(k) || { n: 0, rew: 0, causes: {} }; r.n++; r.rew += c.miss.rewritten; r.causes[c.miss.cause] = (r.causes[c.miss.cause] || 0) + 1; map.set(k, r); };
+const missTurnOf = (c) => c.t != null ? c.t : (c.a != null ? A[c.a].turn : null);
+C.forEach((c) => {
+  if (!c.miss) return;
+  addMiss(MISS_SESSION, c.s, c);
+  const t = missTurnOf(c); if (t != null) addMiss(MISS_TURN, t, c);
+  if (c.a != null) addMiss(MISS_AGENT, c.a, c);
+});
+const missCell = (r) => !r ? "" : `<span class="warn" title="${esc(Object.entries(r.causes).map(([k, n]) => n + " × " + CAUSE[k]).join("\n") + "\n" + fmtTok(r.rew) + " tokens reescritos")}">⚠ ${r.n}</span>`;
+
+// ---------- navegación (el estado vive en la dirección, así funciona «atrás») ----------
+const SESSION_BY_ID = new Map(S.map((s, i) => [s.id, i]));
+const AGENT_BY_KEY = new Map(A.map((a, i) => [S[a.s].id + "/" + a.id, i]));
+const TURN_BY_KEY = new Map(T.map((t, i) => [S[t.s].id + "/" + t.i, i]));
+
+function stateToHash() {
+  const p = new URLSearchParams();
+  p.set("tab", state.tab);
+  if (state.project) p.set("p", state.project);
+  if (state.session != null) p.set("s", S[state.session].id);
+  if (state.turn != null) p.set("t", T[state.turn].i);
+  if (state.agent != null) p.set("a", A[state.agent].id);
+  if (state.agentType) p.set("type", state.agentType);
+  if (state.from) p.set("from", state.from);
+  if (state.to) p.set("to", state.to);
+  if (state.metric !== "total") p.set("m", state.metric);
+  if (state.search) p.set("q", state.search);
+  return "#" + p.toString();
+}
+
+function hashToState() {
+  const raw = location.hash.slice(1);
+  // Formato corto: #cache
+  const p = new URLSearchParams(raw.includes("=") ? raw : "tab=" + raw);
+  const sid = p.get("s");
+  const si = sid != null && SESSION_BY_ID.has(sid) ? SESSION_BY_ID.get(sid) : null;
+  const tKey = si != null && p.get("t") != null ? S[si].id + "/" + p.get("t") : null;
+  const aKey = si != null && p.get("a") != null ? S[si].id + "/" + p.get("a") : null;
+  Object.assign(state, {
+    tab: TABS.some((t) => t[0] === p.get("tab")) ? p.get("tab") : "projects",
+    project: p.get("p") || "",
+    session: si,
+    turn: tKey && TURN_BY_KEY.has(tKey) ? TURN_BY_KEY.get(tKey) : null,
+    agent: aKey && AGENT_BY_KEY.has(aKey) ? AGENT_BY_KEY.get(aKey) : null,
+    agentType: p.get("type") || "",
+    from: p.get("from") || "",
+    to: p.get("to") || "",
+    metric: p.get("m") || "total",
+    search: p.get("q") || "",
+    sort: null,
+  });
+}
+
+function syncControls() {
+  $("f-project").value = state.project;
+  $("f-from").value = state.from;
+  $("f-to").value = state.to;
+  $("f-metric").value = state.metric;
+  if ($("f-search").value.trim() !== state.search) $("f-search").value = state.search;
+}
+
+// Cambia el estado y crea una entrada en el historial del navegador
+function go(changes, { replace = false } = {}) {
+  Object.assign(state, { sort: null }, changes);
+  const hash = stateToHash();
+  if (location.hash !== hash) {
+    if (replace) history.replaceState(null, "", hash);
+    else history.pushState(null, "", hash);
+  }
+  syncControls();
+  render();
+}
+
+// Destinos de cada nivel: se rellenan los niveles superiores para que la ruta quede completa
+const goProject = (project) => go({ project, session: null, turn: null, agent: null, agentType: "", tab: "sessions" });
+const goSession = (si) => go({ project: S[si].project, session: si, turn: null, agent: null, agentType: "", tab: "turns" });
+const goTurn = (ti) => go({ project: S[T[ti].s].project, session: T[ti].s, turn: ti, agent: null, agentType: "", tab: T[ti].subagents ? "subagents" : "calls" });
+const goAgent = (ai) => go({ project: S[A[ai].s].project, session: A[ai].s, turn: A[ai].turn, agent: ai, agentType: "", tab: "calls" });
+
+const agentLabel = (a) => a == null ? "principal" : A[a].type;
+
+// Enlaces a la página de conversación completa de cada sesión (se abre en otra pestaña)
+const convUrl = (si, hash = "") => DATA.conv_dir ? `${DATA.conv_dir}/${encodeURIComponent(S[si].id)}.html${hash}` : "";
+const convLink = (url) => url ? `<a class="conv" href="${esc(url)}" target="_blank" rel="noopener" title="Ver la conversación completa">↗</a>` : "";
+const convCol = () => ({ key: "conv", label: "Ver", fmt: (v) => convLink(v) });
+
+// ---------- filtros ----------
+function inRange(ts) {
+  if (!ts) return !state.from && !state.to;
+  const d = dayKey(ts);
+  return (!state.from || d >= state.from) && (!state.to || d <= state.to);
+}
+function sessionOk(si) {
+  const s = S[si];
+  if (state.project && s.project !== state.project) return false;
+  if (state.session != null && si !== state.session) return false;
+  return true;
+}
+function matches(...texts) {
+  if (!state.search) return true;
+  const q = state.search.toLowerCase();
+  return texts.some((t) => String(t ?? "").toLowerCase().includes(q));
+}
+function turnOk(ti) { return state.turn == null || ti === state.turn; }
+
+// ---------- vistas (tablas) ----------
+// Cada vista devuelve { rows, cols, help, defaultSort, onClick }
+const numCol = (key, label, fmt, opts = {}) => ({ key, label, num: true, fmt, ...opts });
+
+function viewProjects() {
+  const agg = new Map();
+  S.forEach((s, si) => {
+    if (!sessionOk(si) || !inRange(s.start) || !matches(s.project)) return;
+    const r = agg.get(s.project) || { project: s.project, sessions: 0, subagents: 0, own: 0, sub: 0, ms: 0, subms: 0 };
+    r.sessions++; r.subagents += s.subagents; r.own += tok(s.usage); r.sub += tok(s.sub_usage); r.ms += s.active_ms; r.subms += s.sub_ms;
+    agg.set(s.project, r);
+  });
+  const rows = [...agg.values()].map((r) => ({ ...r, tot: r.own + r.sub, totms: r.ms + r.subms }));
+  return {
+    help: "Agregado por carpeta de trabajo. Haz clic en un proyecto para filtrar todo por él.",
+    rows,
+    cols: [
+      { key: "project", label: "Proyecto", text: true, fmt: (v) => `<span title="${esc(v)}">${esc(shortProject(v))}</span>` },
+      numCol("sessions", "Sesiones", String), numCol("subagents", "Subagentes", String),
+      numCol("own", "Tokens sesión", fmtTok, { tok: true }), numCol("sub", "Tokens subagentes", fmtTok, { tok: true }),
+      numCol("tot", "Tokens total", fmtTok, { tok: true, meter: true }),
+      numCol("ms", "Tiempo sesión", fmtMs, { time: true }), numCol("subms", "Tiempo subagentes", fmtMs, { time: true }),
+      numCol("totms", "Tiempo total", fmtMs, { time: true, meter: true }),
+    ],
+    sortTok: "tot", sortTime: "totms",
+    onClick: (r) => goProject(r.project),
+  };
+}
+
+function viewSessions() {
+  const rows = [];
+  S.forEach((s, si) => {
+    if (!sessionOk(si) || !inRange(s.start) || !matches(s.title, s.project, s.id)) return;
+    const own = tok(s.usage), sub = tok(s.sub_usage);
+    rows.push({ si, start: s.start, project: s.project, title: s.title, kind: s.kind, turns: s.turns, subagents: s.subagents,
+      own, sub, tot: own + sub, ms: s.active_ms, subms: s.sub_ms, totms: s.active_ms + s.sub_ms,
+      miss: MISS_SESSION.get(si), missN: MISS_SESSION.get(si)?.n || 0, conv: convUrl(si) });
+  });
+  return {
+    help: "Cada conversación (fichero de sesión). «Tiempo sesión» suma lo que tardó cada turno descontando esperas de tus respuestas; los subagentes corren en paralelo, por eso se muestran aparte. Clic para ver sus mensajes.",
+    rows,
+    cols: [
+      convCol(),
+      { key: "start", label: "Inicio", fmt: fmtDate },
+      { key: "project", label: "Proyecto", fmt: (v) => `<span title="${esc(v)}">${esc(shortProject(v))}</span>` },
+      { key: "title", label: "Título", text: true, fmt: (v) => esc(v) },
+      { key: "kind", label: "Tipo", fmt: (v) => `<span class="tag">${esc(v)}</span>` },
+      numCol("turns", "Mensajes", String), numCol("subagents", "Subagentes", String),
+      numCol("own", "Tokens sesión", fmtTok, { tok: true }), numCol("sub", "Tokens subagentes", fmtTok, { tok: true }),
+      numCol("tot", "Tokens total", fmtTok, { tok: true, meter: true }),
+      numCol("ms", "Tiempo sesión", fmtMs, { time: true }), numCol("subms", "Tiempo subagentes", fmtMs, { time: true }),
+      numCol("totms", "Tiempo total", fmtMs, { time: true, meter: true }),
+      numCol("missN", "Caché invalidada", (v, r) => missCell(r.miss)),
+    ],
+    sortTok: "tot", sortTime: "totms",
+    onClick: (r) => goSession(r.si),
+  };
+}
+
+const ORIGIN = { human: "tú", peer: "aviso subagente", "task-notification": "notificación", continuation: "continuación", "auto-continuation": "continuación" };
+
+function viewTurns() {
+  const rows = [];
+  T.forEach((t, ti) => {
+    if (!sessionOk(t.s) || !turnOk(ti) || !inRange(t.start) || !matches(t.prompt, S[t.s].title)) return;
+    const own = tok(t.usage), sub = tok(t.sub_usage);
+    rows.push({ ti, start: t.start, project: S[t.s].project, session: S[t.s].title, origin: t.origin, prompt: t.prompt,
+      calls: t.calls, subagents: t.subagents, own, sub, tot: own + sub, ms: t.ms, wait: t.wait,
+      miss: MISS_TURN.get(ti), missN: MISS_TURN.get(ti)?.n || 0, conv: convUrl(t.s, "#t=" + t.i) });
+  });
+  return {
+    help: "Cada mensaje que inicia un turno (tuyo, un aviso de un subagente que termina o una notificación) con todo lo que el agente hizo hasta el siguiente. «Tokens subagentes» son los de los subagentes lanzados en ese turno. Clic para ver sus subagentes y llamadas.",
+    rows,
+    cols: [
+      convCol(),
+      { key: "start", label: "Fecha", fmt: fmtDate },
+      { key: "project", label: "Proyecto", fmt: (v) => `<span title="${esc(v)}">${esc(shortProject(v))}</span>` },
+      { key: "session", label: "Sesión", text: true, narrow: true, fmt: (v) => esc(v) },
+      { key: "origin", label: "Origen", fmt: (v) => `<span class="tag">${esc(ORIGIN[v] || v)}</span>` },
+      numCol("missN", "Caché", (v, r) => missCell(r.miss)),
+      { key: "prompt", label: "Mensaje", text: true, wide: true, fmt: (v) => esc(v) },
+      numCol("calls", "Llamadas", String), numCol("subagents", "Subagentes", String),
+      numCol("own", "Tokens propios", fmtTok, { tok: true }), numCol("sub", "Tokens subagentes", fmtTok, { tok: true }),
+      numCol("tot", "Tokens total", fmtTok, { tok: true, meter: true }),
+      numCol("ms", "Tiempo", fmtMs, { time: true, meter: true }), numCol("wait", "Esperándote", fmtMs, { time: true }),
+    ],
+    sortTok: "tot", sortTime: "ms",
+    onClick: (r) => goTurn(r.ti),
+  };
+}
+
+function subagentOk(a, ai) {
+  if (!sessionOk(a.s)) return false;
+  if (state.turn != null && a.turn !== state.turn) return false;
+  if (state.agentType && a.type !== state.agentType) return false;
+  return true;
+}
+
+function viewSubagents() {
+  const rows = [];
+  A.forEach((a, ai) => {
+    if (!subagentOk(a, ai) || !inRange(a.start) || !matches(a.type, a.desc, S[a.s].title)) return;
+    rows.push({ ai, start: a.start, project: S[a.s].project, session: S[a.s].title, type: a.type, desc: a.desc, model: a.model,
+      calls: a.calls, tot: tok(a.usage), ms: a.ms, miss: MISS_AGENT.get(ai), missN: MISS_AGENT.get(ai)?.n || 0,
+      launcher: a.turn != null ? T[a.turn].prompt : a.parent != null ? "(subagente " + A[a.parent].type + ")" : "",
+      conv: convUrl(a.s, "#a=" + encodeURIComponent(a.id)) });
+  });
+  return {
+    help: "Cada ejecución de un subagente. «Tiempo» suma sus tramos de trabajo (si se reanuda días después, la espera no cuenta). Clic para ver sus llamadas a la API.",
+    rows,
+    cols: [
+      convCol(),
+      { key: "start", label: "Fecha", fmt: fmtDate },
+      { key: "project", label: "Proyecto", fmt: (v) => `<span title="${esc(v)}">${esc(shortProject(v))}</span>` },
+      { key: "type", label: "Tipo", fmt: (v) => `<span class="tag">${esc(v)}</span>` },
+      { key: "desc", label: "Descripción", text: true, fmt: (v) => esc(v) },
+      { key: "model", label: "Modelo", nowrap: true, fmt: (v) => esc(String(v).replace("claude-", "")) },
+      numCol("calls", "Llamadas", String),
+      numCol("tot", "Tokens", fmtTok, { tok: true, meter: true }),
+      numCol("ms", "Tiempo", fmtMs, { time: true, meter: true }),
+      numCol("missN", "Caché invalidada", (v, r) => missCell(r.miss)),
+      { key: "launcher", label: "Lanzado en el mensaje", text: true, fmt: (v) => `<span class="muted">${esc(v)}</span>` },
+    ],
+    sortTok: "tot", sortTime: "ms",
+    onClick: (r) => goAgent(r.ai),
+  };
+}
+
+function viewAgentTypes() {
+  const agg = new Map();
+  A.forEach((a, ai) => {
+    if (!subagentOk(a, ai) || !inRange(a.start) || !matches(a.type)) return;
+    const r = agg.get(a.type) || { type: a.type, n: 0, tot: 0, ms: 0, calls: 0 };
+    r.n++; r.tot += tok(a.usage); r.ms += a.ms; r.calls += a.calls;
+    agg.set(a.type, r);
+  });
+  const rows = [...agg.values()].map((r) => ({ ...r, avgTok: r.tot / r.n, avgMs: r.ms / r.n }));
+  return {
+    help: "Subagentes agrupados por tipo. Clic para ver todas las ejecuciones de ese tipo.",
+    rows,
+    cols: [
+      { key: "type", label: "Tipo de subagente", fmt: (v) => `<span class="tag">${esc(v)}</span>` },
+      numCol("n", "Ejecuciones", String), numCol("calls", "Llamadas", String),
+      numCol("tot", "Tokens", fmtTok, { tok: true, meter: true }), numCol("avgTok", "Tokens / ejecución", fmtTok, { tok: true }),
+      numCol("ms", "Tiempo", fmtMs, { time: true, meter: true }), numCol("avgMs", "Tiempo / ejecución", fmtMs, { time: true }),
+    ],
+    sortTok: "tot", sortTime: "ms",
+    onClick: (r) => go({ agentType: r.type, agent: null, tab: "subagents" }),
+  };
+}
+
+function callOk(c) {
+  if (!sessionOk(c.s)) return false;
+  if (state.agent != null) return c.a === state.agent;
+  if (state.turn != null) return c.t === state.turn || (c.a != null && A[c.a].turn === state.turn);
+  if (state.agentType && (c.a == null || A[c.a].type !== state.agentType)) return false;
+  return true;
+}
+
+function viewCalls() {
+  const rows = [];
+  C.forEach((c) => {
+    if (!callOk(c) || !inRange(c.start) || !matches(c.text, c.tools.join(" "), agentLabel(c.a), c.model)) return;
+    rows.push({ start: c.start, project: S[c.s].project, agent: agentLabel(c.a), model: c.model, tools: c.tools.join(", "),
+      inp: c.usage[0], cw: c.usage[1], cr: c.usage[2], out: c.usage[3], tot: tok(c.usage), ms: c.ms, text: c.text, c,
+      conv: c.id ? convUrl(c.s, "#c=" + encodeURIComponent(c.id)) : "" });
+  });
+  return {
+    help: "Cada respuesta individual del modelo. «Tiempo» es lo que tardó en responder (desde que recibió la petición hasta el último bloque). ↗ abre esa respuesta en la conversación completa.",
+    rows,
+    cols: [
+      convCol(),
+      { key: "start", label: "Fecha", fmt: fmtDate },
+      { key: "project", label: "Proyecto", fmt: (v) => `<span title="${esc(v)}">${esc(shortProject(v))}</span>` },
+      { key: "agent", label: "Agente", fmt: (v) => `<span class="tag">${esc(v)}</span>` },
+      { key: "model", label: "Modelo", nowrap: true, fmt: (v) => esc(String(v).replace("claude-", "")) },
+      { key: "tools", label: "Herramientas", fmt: (v) => esc(v) },
+      numCol("inp", "Entrada", fmtTok), numCol("cw", "Escr. caché", (v, r) => (r.c.miss ? `<span class="warn" title="${esc(CAUSE[r.c.miss.cause] + ": " + causeDetail(r.c))}">⚠</span> ` : "") + fmtTok(v)), numCol("cr", "Lect. caché", fmtTok), numCol("out", "Salida", fmtTok),
+      numCol("tot", "Tokens", fmtTok, { tok: true, meter: true }),
+      numCol("ms", "Tiempo", fmtMs, { time: true, meter: true }),
+      { key: "text", label: "Texto", text: true, fmt: (v) => `<span class="muted">${esc(v)}</span>` },
+    ],
+    sortTok: "tot", sortTime: "ms",
+  };
+}
+
+function runOk(r) {
+  if (!sessionOk(r.s)) return false;
+  if (state.agent != null) return r.a === state.agent;
+  if (state.turn != null) return r.turn === state.turn || (r.a != null && A[r.a].turn === state.turn);
+  if (state.agentType && (r.a == null || A[r.a].type !== state.agentType)) return false;
+  return true;
+}
+
+function viewTools() {
+  const agg = new Map();
+  R.forEach((r) => {
+    if (!runOk(r) || !inRange(r.ts) || !matches(r.tool, r.input)) return;
+    const g = agg.get(r.tool) || { tool: r.tool, n: 0, ms: 0, max: 0, maxInput: "" };
+    g.n++; g.ms += r.ms; if (r.ms > g.max) { g.max = r.ms; g.maxInput = r.input; }
+    agg.set(r.tool, g);
+  });
+  const rows = [...agg.values()].map((g) => ({ ...g, avg: g.ms / g.n }));
+  return {
+    help: "Tiempo de ejecución de herramientas (desde que el modelo la pide hasta que llega el resultado). AskUserQuestion es tiempo esperándote. Clic para ver las ejecuciones más lentas.",
+    rows, timeOnly: true,
+    cols: [
+      { key: "tool", label: "Herramienta", fmt: (v) => `<span class="tag">${esc(v)}</span>` },
+      numCol("n", "Usos", String),
+      numCol("ms", "Tiempo total", fmtMs, { time: true, meter: true }),
+      numCol("avg", "Media", fmtMs, { time: true }), numCol("max", "Máximo", fmtMs, { time: true }),
+      { key: "maxInput", label: "La más lenta", text: true, fmt: (v) => `<span class="muted">${esc(v)}</span>` },
+    ],
+    sortTok: "ms", sortTime: "ms",
+    onClick: (r) => go({ search: r.tool, tab: "runs" }),
+  };
+}
+
+function viewRuns() {
+  const rows = [];
+  R.forEach((r) => {
+    if (!runOk(r) || !inRange(r.ts) || !matches(r.tool, r.input)) return;
+    rows.push({ start: r.ts, project: S[r.s].project, agent: agentLabel(r.a), tool: r.tool, input: r.input, ms: r.ms,
+      conv: r.id ? convUrl(r.s, "#u=" + encodeURIComponent(r.id)) : "" });
+  });
+  return {
+    help: "Cada ejecución de herramienta, de la más lenta a la más rápida. ↗ abre esa llamada a la herramienta, con su resultado, en la conversación completa.",
+    rows, timeOnly: true,
+    cols: [
+      convCol(),
+      { key: "start", label: "Fecha", fmt: fmtDate },
+      { key: "project", label: "Proyecto", fmt: (v) => `<span title="${esc(v)}">${esc(shortProject(v))}</span>` },
+      { key: "agent", label: "Agente", fmt: (v) => `<span class="tag">${esc(v)}</span>` },
+      { key: "tool", label: "Herramienta", fmt: (v) => `<span class="tag">${esc(v)}</span>` },
+      { key: "input", label: "Detalle", text: true, wide: true, fmt: (v) => esc(v) },
+      numCol("ms", "Tiempo", fmtMs, { time: true, meter: true }),
+    ],
+    sortTok: "ms", sortTime: "ms",
+  };
+}
+
+function viewModels() {
+  const agg = new Map();
+  C.forEach((c) => {
+    if (!callOk(c) || !inRange(c.start)) return;
+    const g = agg.get(c.model) || { model: c.model, n: 0, inp: 0, cw: 0, cr: 0, out: 0, tot: 0, ms: 0 };
+    g.n++; g.inp += c.usage[0]; g.cw += c.usage[1]; g.cr += c.usage[2]; g.out += c.usage[3]; g.tot += tok(c.usage); g.ms += c.ms;
+    agg.set(c.model, g);
+  });
+  return {
+    help: "Consumo por modelo, sumando sesiones principales y subagentes.",
+    rows: [...agg.values()],
+    cols: [
+      { key: "model", label: "Modelo", fmt: esc }, numCol("n", "Llamadas", String),
+      numCol("inp", "Entrada", fmtTok), numCol("cw", "Escr. caché", fmtTok), numCol("cr", "Lect. caché", fmtTok), numCol("out", "Salida", fmtTok),
+      numCol("tot", "Tokens", fmtTok, { tok: true, meter: true }), numCol("ms", "Tiempo respuesta", fmtMs, { time: true, meter: true }),
+    ],
+    sortTok: "tot", sortTime: "ms",
+  };
+}
+
+function viewCacheMisses() {
+  const rows = [];
+  C.forEach((c) => {
+    if (!c.miss || !callOk(c) || !inRange(c.start)) return;
+    const t = missTurnOf(c);
+    if (!matches(CAUSE[c.miss.cause], agentLabel(c.a), S[c.s].title, t != null ? T[t].prompt : "")) return;
+    rows.push({ c, t, start: c.start, project: S[c.s].project, session: S[c.s].title, agent: agentLabel(c.a), cause: c.miss.cause,
+      detail: causeDetail(c), prev: c.miss.prev_ctx, read: c.usage[2], rew: c.miss.rewritten, gap: c.miss.gap,
+      prompt: t != null ? T[t].prompt : "",
+      conv: c.id ? convUrl(c.s, "#c=" + encodeURIComponent(c.id)) : "" });
+  });
+  return {
+    help: "Llamadas en las que el modelo tuvo que volver a escribir en caché un contexto que debería haber leído. Escribir en caché cuesta mucho más que leer, y cuenta más contra los límites de uso. Causa más habitual: dejar pasar más de 5 min (o 1 h) entre mensajes. Clic para ver el mensaje en que ocurrió; ↗ abre esa respuesta en la conversación completa.",
+    rows,
+    cols: [
+      convCol(),
+      { key: "start", label: "Fecha", fmt: fmtDate },
+      { key: "project", label: "Proyecto", fmt: (v) => `<span title="${esc(v)}">${esc(shortProject(v))}</span>` },
+      { key: "session", label: "Sesión", text: true, narrow: true, fmt: (v) => esc(v) },
+      { key: "agent", label: "Agente", fmt: (v) => `<span class="tag">${esc(v)}</span>` },
+      { key: "cause", label: "Causa", fmt: (v) => `<span class="warn">⚠ ${esc(CAUSE[v])}</span>` },
+      { key: "detail", label: "Detalle", text: true, fmt: (v) => esc(v) },
+      numCol("prev", "Contexto previo", fmtTok), numCol("read", "Leído de caché", fmtTok),
+      numCol("rew", "Reescrito", fmtTok, { tok: true, meter: true }),
+      numCol("gap", "Pausa", fmtMs, { time: true }),
+      { key: "prompt", label: "Mensaje", text: true, fmt: (v) => `<span class="muted">${esc(v)}</span>` },
+    ],
+    sortTok: "rew", sortTime: "gap",
+    onClick: (r) => r.c.a != null ? goAgent(r.c.a) : r.t != null ? go({ project: S[r.c.s].project, session: r.c.s, turn: r.t, agent: null, agentType: "", tab: "calls" }) : goSession(r.c.s),
+  };
+}
+
+const TABS = [
+  ["projects", "Proyectos", viewProjects],
+  ["sessions", "Sesiones", viewSessions],
+  ["turns", "Mensajes", viewTurns],
+  ["subagents", "Subagentes", viewSubagents],
+  ["agentTypes", "Tipos de subagente", viewAgentTypes],
+  ["calls", "Llamadas API", viewCalls],
+  ["cache", "⚠ Caché invalidada", viewCacheMisses],
+  ["tools", "Herramientas", viewTools],
+  ["runs", "Ejecuciones", viewRuns],
+  ["models", "Modelos", viewModels],
+];
+
+// ---------- render ----------
+function renderTable() {
+  const [, , fn] = TABS.find((t) => t[0] === state.tab);
+  const v = fn();
+  const sortKey = state.sort?.key || (state.metric === "time" ? v.sortTime : v.sortTok);
+  const dir = state.sort?.dir ?? -1;
+  const col = v.cols.find((c) => c.key === sortKey);
+  v.rows.sort((a, b) => {
+    const x = a[sortKey], y = b[sortKey];
+    if (col && !col.num && typeof x === "string") return dir * String(x).localeCompare(String(y));
+    return dir * ((x ?? 0) - (y ?? 0));
+  });
+  // Columna de barra: la de la métrica activa
+  const meterKey = state.metric === "time" ? v.sortTime : v.sortTok;
+  const max = Math.max(1, ...v.rows.slice(0, ROW_LIMIT).map((r) => r[meterKey] || 0));
+  const head = "<thead><tr>" + v.cols.map((c) =>
+    `<th class="${c.num ? "num" : ""} ${c.key === sortKey ? "sorted" : ""}" data-key="${c.key}">${esc(c.label)}${c.key === sortKey ? (dir < 0 ? " ↓" : " ↑") : ""}</th>`).join("") + "</tr></thead>";
+  const body = v.rows.slice(0, ROW_LIMIT).map((r, i) => {
+    const cells = v.cols.map((c) => {
+      let html = c.fmt ? c.fmt(r[c.key], r) : esc(r[c.key]);
+      if (c.key === meterKey) html += `<span class="meter" style="width:${Math.round(40 * (r[c.key] || 0) / max)}px"></span>`;
+      const title = c.text ? ` title="${esc(r[c.key])}"` : "";
+      return `<td class="${c.num ? "num" : ""} ${c.text ? "text" : ""} ${c.wide ? "wide" : ""} ${c.narrow ? "narrow" : ""} ${c.fmt === fmtDate || c.nowrap ? "date" : ""}"${title}>${html}</td>`;
+    }).join("");
+    return `<tr class="${v.onClick ? "click" : ""}" data-i="${i}">${cells}</tr>`;
+  }).join("");
+  $("table").innerHTML = head + "<tbody>" + body + "</tbody>";
+  $("help").textContent = v.help;
+  $("more").textContent = v.rows.length > ROW_LIMIT ? `Mostrando ${ROW_LIMIT} de ${v.rows.length} filas. Usa los filtros para acotar.` : `${v.rows.length} filas`;
+  $("table").querySelectorAll("th").forEach((th) => th.onclick = () => {
+    const key = th.dataset.key;
+    state.sort = { key, dir: state.sort?.key === key ? -(state.sort.dir) : -1 };
+    renderTable();
+  });
+  if (v.onClick) {
+    const shown = v.rows.slice(0, ROW_LIMIT);
+    $("table").querySelectorAll("tbody tr").forEach((tr) => tr.onclick = (ev) => {
+      // El enlace a la conversación abre otra pestaña sin navegar por la fila
+      if (ev.target.closest("a")) return;
+      v.onClick(shown[+tr.dataset.i]);
+    });
+  }
+}
+
+function renderTabs() {
+  $("tabs").innerHTML = TABS.map(([k, label]) => `<button class="${k === state.tab ? "on" : ""}" data-k="${k}">${label}</button>`).join("");
+  $("tabs").querySelectorAll("button").forEach((b) => b.onclick = () => go({ tab: b.dataset.k }));
+}
+
+function renderCrumbs() {
+  const parts = [];
+  const link = (label, fn, lvl) => parts.push({ label, fn, lvl });
+  link("Todos los proyectos", () => go({ project: "", session: null, turn: null, agent: null, agentType: "", tab: "projects" }));
+  if (state.project) link(shortProject(state.project), () => goProject(state.project), "Proyecto");
+  if (state.session != null) link(S[state.session].title, () => goSession(state.session), "Sesión");
+  if (state.turn != null) link(T[state.turn].prompt || "(mensaje)", () => goTurn(state.turn), "Mensaje");
+  if (state.agent != null) link(A[state.agent].type + " · " + A[state.agent].desc, () => goAgent(state.agent), "Subagente");
+  $("crumbs").innerHTML = parts.map((p, i) => {
+    const last = i === parts.length - 1;
+    const lvl = p.lvl ? `<span class="lvl">${p.lvl}</span>` : "";
+    const body = last ? `<span class="here" title="${esc(p.label)}">${esc(p.label)}</span>` : `<a data-i="${i}" title="${esc(p.label)}">${esc(p.label)}</a>`;
+    return (i ? '<span class="sep">›</span>' : "") + lvl + body;
+  }).join("");
+  $("crumbs").querySelectorAll("a").forEach((a) => a.onclick = () => parts[+a.dataset.i].fn());
+  if (state.session != null && DATA.conv_dir) {
+    const hash = state.agent != null ? "#a=" + encodeURIComponent(A[state.agent].id) : state.turn != null ? "#t=" + T[state.turn].i : "";
+    $("crumbs").insertAdjacentHTML("beforeend", `<a class="conv-all" href="${esc(convUrl(state.session, hash))}" target="_blank" rel="noopener">Ver conversación completa ↗</a>`);
+  }
+}
+
+function renderChips() {
+  const chips = [];
+  if (state.agentType) chips.push(["agentType", "Tipo de subagente: " + state.agentType]);
+  if (state.from || state.to) chips.push(["dates", "Fechas: " + (state.from === state.to ? state.from : (state.from || "…") + " → " + (state.to || "…"))]);
+  $("chips").innerHTML = chips.map(([k, label]) => `<span class="chip"><span title="${esc(label)}">${esc(label)}</span><button data-k="${k}" aria-label="Quitar filtro">×</button></span>`).join("");
+  $("chips").querySelectorAll("button").forEach((b) => b.onclick = () =>
+    go(b.dataset.k === "dates" ? { from: "", to: "" } : { agentType: "" }));
+}
+
+// KPIs y gráfico usan los mismos filtros (proyecto, sesión, mensaje, fechas)
+function scopedCalls() {
+  return C.filter((c) => callOk(c) && inRange(c.start));
+}
+
+function renderKpis() {
+  const calls = scopedCalls();
+  const sum = [0, 0, 0, 0]; let mainTok = 0, subTok = 0;
+  calls.forEach((c) => { for (let i = 0; i < 4; i++) sum[i] += c.usage[i]; if (c.a == null) mainTok += tok(c.usage); else subTok += tok(c.usage); });
+  const sessions = S.filter((s, si) => sessionOk(si) && inRange(s.start));
+  let mainMs = 0, subMs = 0, subN = 0;
+  if (state.turn != null) { mainMs = T[state.turn].ms; }
+  else T.forEach((t) => { if (sessionOk(t.s) && inRange(t.start)) mainMs += t.ms; });
+  A.forEach((a, ai) => { if (subagentOk(a, ai) && inRange(a.start) && (state.agent == null || ai === state.agent)) { subMs += a.ms; subN++; } });
+  const k = [
+    [fmtTok(sum[0] + sum[1] + sum[2] + sum[3]), "Tokens totales"],
+    [fmtTok(sum[0] + sum[1] + sum[3]), "Sin caché leída"],
+    [fmtTok(sum[3]), "Tokens de salida"],
+    [mainTok + subTok ? Math.round(100 * subTok / (mainTok + subTok)) + " %" : "–", "% de tokens en subagentes"],
+    [fmtMs(mainMs), "Tiempo sesiones"],
+    [fmtMs(subMs), "Tiempo subagentes"],
+    [String(sessions.length), "Sesiones"],
+    [String(subN), "Subagentes"],
+    [String(calls.length), "Llamadas API"],
+  ];
+  const misses = calls.filter((c) => c.miss);
+  if (misses.length) k.push([`⚠ ${misses.length}`, `Cachés invalidadas · ${fmtTok(misses.reduce((a, c) => a + c.miss.rewritten, 0))} reescritos`, "cache"]);
+  $("kpis").innerHTML = k.map(([v, l, tab]) => `<div class="kpi" ${tab ? `data-tab="${tab}" style="cursor:pointer" title="Ver detalle"` : ""}><div class="v" ${tab ? 'style="color:var(--warn)"' : ""}>${v}</div><div class="l">${esc(l)}</div></div>`).join("");
+  $("kpis").querySelectorAll("[data-tab]").forEach((el) => el.onclick = () => go({ tab: el.dataset.tab }));
+}
+
+function renderChart() {
+  const isTime = state.metric === "time";
+  const days = new Map();
+  const add = (ts, main, sub) => { if (!ts) return; const d = dayKey(ts); const r = days.get(d) || [0, 0]; r[0] += main; r[1] += sub; days.set(d, r); };
+  if (isTime) {
+    T.forEach((t, ti) => { if (sessionOk(t.s) && turnOk(ti) && inRange(t.start)) add(t.start, t.ms, 0); });
+    A.forEach((a, ai) => { if (subagentOk(a, ai) && inRange(a.start) && (state.agent == null || ai === state.agent)) add(a.start, 0, a.ms); });
+  } else {
+    scopedCalls().forEach((c) => c.a == null ? add(c.start, tok(c.usage), 0) : add(c.start, 0, tok(c.usage)));
+  }
+  $("chart-title").textContent = (isTime ? "Tiempo" : $("f-metric").selectedOptions[0].text) + " por día";
+  const keys = [...days.keys()].sort();
+  if (!keys.length) { $("chart").innerHTML = '<p class="muted">Sin datos para estos filtros.</p>'; return; }
+  // Rellenar días vacíos
+  const all = []; const d0 = new Date(keys[0] + "T00:00"), d1 = new Date(keys[keys.length - 1] + "T00:00");
+  for (let d = new Date(d0); d <= d1; d.setDate(d.getDate() + 1)) all.push(dayKey(d.getTime()));
+  const vals = all.map((k) => days.get(k) || [0, 0]);
+  const missDays = new Map();
+  scopedCalls().forEach((c) => { if (c.miss) { const d = dayKey(c.start); missDays.set(d, (missDays.get(d) || 0) + 1); } });
+  const max = Math.max(1, ...vals.map((v) => v[0] + v[1]));
+  const W = $("chart").clientWidth || 800, H = 180, padL = 52, padB = 20, padT = 16;
+  const bw = (W - padL) / all.length, gap = Math.min(2, bw * 0.2);
+  const fmt = isTime ? (v) => fmtMs(v) : fmtTok;
+  const y = (v) => H - padB - (H - padB - padT) * v / max;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">`;
+  for (let i = 0; i <= 3; i++) {
+    const v = max * i / 3, yy = y(v);
+    svg += `<line x1="${padL}" x2="${W}" y1="${yy}" y2="${yy}" stroke="var(--grid)"/><text x="${padL - 6}" y="${yy + 4}" text-anchor="end" font-size="10" fill="var(--muted)">${fmt(v)}</text>`;
+  }
+  vals.forEach((v, i) => {
+    const w = Math.min(48, Math.max(1, bw - gap)), x = padL + i * bw + (bw - w) / 2;
+    const yMain = y(v[0]), ySub = y(v[0] + v[1]);
+    if (v[0]) svg += `<rect x="${x}" y="${yMain}" width="${w}" height="${H - padB - yMain}" fill="var(--bar)"/>`;
+    if (v[1]) svg += `<rect x="${x}" y="${ySub}" width="${w}" height="${Math.max(0, yMain - ySub - (v[0] ? 1 : 0))}" fill="var(--bar-2)" rx="1"/>`;
+    if (missDays.get(all[i])) svg += `<text x="${x + w / 2}" y="${Math.min(yMain, ySub) - 3}" text-anchor="middle" font-size="10" fill="var(--warn)">⚠</text>`;
+    svg += `<rect class="hit" data-i="${i}" x="${padL + i * bw}" y="${padT}" width="${bw}" height="${H - padB - padT}" fill="transparent"/>`;
+  });
+  const step = Math.ceil(all.length / Math.max(1, Math.floor((W - padL) / 70)));
+  all.forEach((k, i) => { if (i % step === 0) svg += `<text x="${padL + i * bw + bw / 2}" y="${H - 5}" text-anchor="middle" font-size="10" fill="var(--muted)">${k.slice(5)}</text>`; });
+  svg += "</svg>";
+  $("chart").innerHTML = svg;
+  const tip = $("tip");
+  $("chart").querySelectorAll(".hit").forEach((r) => {
+    r.onmousemove = (e) => {
+      const i = +r.dataset.i, v = vals[i];
+      tip.innerHTML = `<b>${all[i]}</b><br>Sesión principal: ${fmt(v[0])}<br>Subagentes: ${fmt(v[1])}<br>Total: ${fmt(v[0] + v[1])}${missDays.get(all[i]) ? `<br><span style="color:var(--warn)">⚠ ${missDays.get(all[i])} cachés invalidadas</span>` : ""}<br><span class="muted">Clic para filtrar este día</span>`;
+      tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 12, innerWidth - 200) + "px"; tip.style.top = e.clientY + 12 + "px";
+    };
+    r.onmouseleave = () => tip.style.display = "none";
+    r.onclick = () => go({ from: all[+r.dataset.i], to: all[+r.dataset.i] });
+  });
+}
+
+function render() {
+  renderCrumbs(); renderTabs(); renderChips(); renderKpis(); renderChart(); renderTable();
+}
+
+// ---------- init ----------
+(function init() {
+  $("meta").textContent = `Datos de ${DATA.source} · generado ${DATA.generated} · ${S.length} sesiones, ${A.length} subagentes, ${C.length} llamadas`;
+  const totals = new Map();
+  S.forEach((s) => totals.set(s.project, (totals.get(s.project) || 0) + TOK.total(s.usage) + TOK.total(s.sub_usage)));
+  const sel = $("f-project");
+  sel.innerHTML = '<option value="">Todos</option>' + [...totals.entries()].sort((a, b) => b[1] - a[1])
+    .map(([p, t]) => `<option value="${esc(p)}">${esc(shortProject(p))} (${fmtTok(t)})</option>`).join("");
+  sel.onchange = () => sel.value ? goProject(sel.value) : go({ project: "", session: null, turn: null, agent: null, tab: "projects" });
+  $("f-from").onchange = (e) => go({ from: e.target.value });
+  $("f-to").onchange = (e) => go({ to: e.target.value });
+  $("f-metric").onchange = (e) => go({ metric: e.target.value });
+  let timer;
+  // La búsqueda no crea una entrada de historial por cada tecla
+  $("f-search").oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => go({ search: e.target.value.trim() }, { replace: true }), 250); };
+  // «Atrás»/«Adelante» o una dirección editada a mano (popstate y hashchange pueden llegar ambos)
+  let lastHash = null;
+  const fromLocation = () => { if (location.hash === lastHash) return; lastHash = location.hash; hashToState(); syncControls(); render(); };
+  addEventListener("popstate", fromLocation);
+  addEventListener("hashchange", fromLocation);
+  addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(renderChart, 150); });
+  // El estado inicial sale de la dirección (#tab=…&s=…), o #cache para abrir una pestaña
+  hashToState();
+  syncControls();
+  render();
+})();
+</script>
+</body>
+</html>
