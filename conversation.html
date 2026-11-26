@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conversación de Claude</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f5f2; --surface: #fcfcfb; --surface-2: #efeee9; --border: #dedcd5;
+  --text: #0b0b0b; --text-2: #52514e; --muted: #7a7973;
+  --accent: #2a78d6; --accent-soft: #2a78d61f; --bar-2: #eb6834; --bar-2-soft: #eb68341f;
+  --grid: #e6e4de;
+  --warn: #b26b00; --warn-soft: #eda10026;
+  --err: #c0392b; --err-soft: #c0392b1a;
+  --j-key: #8a3ab9; --j-str: #2f7d32; --j-num: #b35c00; --j-lit: #2a78d6;
+  --t-in: #7a5af5; --t-cw: #eb6834; --t-cr: #9cc3ef; --t-out: #2f9e6b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #121211; --surface: #1a1a19; --surface-2: #232321; --border: #33332f;
+    --text: #f0efec; --text-2: #c3c2b7; --muted: #8f8e86;
+    --accent: #3987e5; --accent-soft: #3987e526; --bar-2: #d95926; --bar-2-soft: #d9592626;
+    --grid: #2a2a27;
+    --warn: #f0b542; --warn-soft: #c9850033;
+    --err: #ff7b6b; --err-soft: #ff7b6b1f;
+    --j-key: #d19af0; --j-str: #8fd18f; --j-num: #f0a35e; --j-lit: #6fb0ff;
+    --t-in: #9580ff; --t-cw: #d95926; --t-cr: #4a6d96; --t-out: #3fb47f;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #121211; --surface: #1a1a19; --surface-2: #232321; --border: #33332f;
+  --text: #f0efec; --text-2: #c3c2b7; --muted: #8f8e86;
+  --accent: #3987e5; --accent-soft: #3987e526; --bar-2: #d95926; --bar-2-soft: #d9592626;
+  --grid: #2a2a27;
+  --warn: #f0b542; --warn-soft: #c9850033;
+  --err: #ff7b6b; --err-soft: #ff7b6b1f;
+  --j-key: #d19af0; --j-str: #8fd18f; --j-num: #f0a35e; --j-lit: #6fb0ff;
+  --t-in: #9580ff; --t-cw: #d95926; --t-cr: #4a6d96; --t-out: #3fb47f;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { padding: 20px 24px 8px; max-width: 1100px; margin: 0 auto; }
+h1 { font-size: 20px; margin: 0 0 2px; overflow-wrap: anywhere; }
+.sub { color: var(--muted); font-size: 12px; }
+.sub a { color: var(--accent); }
+main { padding: 0 24px 60px; max-width: 1100px; margin: 0 auto; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 14px 0; }
+.kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; }
+.kpi .v { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kpi .l { font-size: 12px; color: var(--text-2); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin: 0 0 14px; }
+.card h2 { font-size: 14px; margin: 0 0 8px; }
+#chart { position: relative; height: 160px; }
+#chart svg { width: 100%; height: 100%; display: block; }
+#chart .hit { cursor: pointer; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--text-2); margin-top: 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--border); max-width: 420px;
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px #0003; z-index: 20; display: none;
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 10px 0; position: sticky; top: 0;
+  background: var(--bg); z-index: 5; border-bottom: 1px solid var(--border); margin-bottom: 12px; font-size: 13px; }
+.controls label { display: inline-flex; gap: 5px; align-items: center; color: var(--text-2); cursor: pointer; }
+select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 6px; padding: 4px 8px; max-width: 420px; }
+button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+/* Cada turno es un bloque: cabecera con su consumo y, debajo, su contenido con una línea a la izquierda */
+.tblk { margin: 34px 0 0; }
+.tblk.sub { margin-top: 18px; }
+.thead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 8px 12px; background: var(--surface);
+  border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 8px; scroll-margin-top: 60px; }
+.tblk.sub .thead { border-left-color: var(--bar-2); padding: 6px 10px; }
+.thead.target { box-shadow: 0 0 0 2px var(--accent); }
+.thead .tname { font-weight: 700; font-size: 14px; }
+.tblk.sub .thead .tname { font-size: 13px; }
+.thead .tdate { color: var(--muted); font-size: 12px; }
+.thead .ttok { margin-left: auto; display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.thead .ttok .v { font-size: 17px; font-weight: 700; }
+.thead .ttok .l { font-size: 12px; color: var(--text-2); }
+.tbar { display: flex; width: 110px; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.tbar i { display: block; height: 100%; background: var(--accent); }
+.tbar i.sub { background: var(--bar-2); }
+.tdetail { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.tdetail b { color: var(--text); font-weight: 600; }
+.tdetail + .tdetail { color: var(--muted); }
+.meta b { color: var(--text-2); font-weight: 600; }
+.tbody { margin: 8px 0 0 6px; padding-left: 14px; border-left: 2px solid var(--border); }
+.msg { margin: 8px 0; }
+.who { font-size: 11px; color: var(--muted); margin-bottom: 2px; display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.who b { color: var(--text-2); font-weight: 600; }
+.bubble { white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 14px; border-radius: 10px; }
+.user .bubble { background: var(--accent-soft); border: 1px solid var(--border); }
+.assistant .bubble { background: var(--surface); border: 1px solid var(--border); }
+.meta { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; margin: 14px 0 2px; }
+.meta .model { color: var(--text-2); font-weight: 600; }
+.meta { scroll-margin-top: 60px; }
+.meta.target { color: var(--accent); }
+.meta.target + * { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.warn { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--warn-soft); color: var(--warn); white-space: nowrap; font-weight: 600; }
+.tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
+details { margin: 4px 0; }
+details > summary { cursor: pointer; list-style: none; display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::before { content: "▸"; color: var(--muted); font-size: 11px; flex: none; }
+details[open] > summary::before { content: "▾"; }
+.sum-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; color: var(--text-2); }
+pre { margin: 6px 0 0; padding: 8px 10px; background: var(--surface-2); border-radius: 6px; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 480px; overflow: auto; }
+.thinking { font-size: 13px; }
+.thinking > summary { color: var(--muted); font-style: italic; }
+.thinking pre { font-family: inherit; font-size: 13px; font-style: italic; color: var(--text-2); }
+.tool { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 6px 10px; margin: 6px 0; }
+.tool { scroll-margin-top: 60px; }
+.tool.target { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tool > .head { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.tool .name { font-weight: 600; font-size: 12px; flex: none; }
+.tool .out > summary, .tool .in > summary { font-size: 12px; color: var(--muted); }
+.tool.error { border-color: var(--err); }
+.tool.error .out > summary { color: var(--err); font-weight: 600; }
+.tool.error .out pre { background: var(--err-soft); }
+.j-key { color: var(--j-key); } .j-str { color: var(--j-str); } .j-num { color: var(--j-num); } .j-lit { color: var(--j-lit); font-weight: 600; }
+.cut { font-size: 11px; color: var(--warn); margin-top: 2px; }
+.agent { border-left: 3px solid var(--bar-2); background: var(--bar-2-soft); border-radius: 0 8px 8px 0; padding: 6px 10px; margin: 6px 0; scroll-margin-top: 60px; }
+.agent > summary { font-size: 12px; }
+.agent > .body { padding: 4px 0 4px 8px; }
+.agent.target { outline: 2px solid var(--accent); }
+.sys { font-size: 12px; color: var(--muted); }
+.sys > summary .tag { flex: none; }
+.sys pre { color: var(--text-2); }
+body.hide-thinking .thinking, body.hide-system .sys { display: none; }
+.empty, .muted { color: var(--muted); }
+/* Markdown formateado; la casilla «Markdown» alterna entre esto y el texto original (.md-raw) */
+body.no-md .md, body:not(.no-md) .md-raw { display: none; }
+.bubble.md { white-space: normal; }
+.md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
+.md p, .md ul, .md ol, .md blockquote, .md table, .md pre { margin: 0 0 10px; }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: 16px 0 8px; line-height: 1.3; }
+.md h1 { font-size: 20px; } .md h2 { font-size: 17px; } .md h3 { font-size: 15px; } .md h4, .md h5, .md h6 { font-size: 14px; }
+.md ul, .md ol { padding-left: 22px; } .md li { margin: 2px 0; } .md li > p { margin: 0; }
+.md a { color: var(--accent); }
+.md code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--surface-2); padding: 1px 4px; border-radius: 4px; }
+.md pre code { background: none; padding: 0; font-size: 12px; }
+.md blockquote { border-left: 3px solid var(--border); padding-left: 10px; color: var(--text-2); }
+.md hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
+.md table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; font-size: 13px; }
+.md th, .md td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; vertical-align: top; }
+.md th { background: var(--surface-2); }
+.md-out { padding: 8px 10px; background: var(--surface-2); border-radius: 6px; margin-top: 6px; max-height: 600px; overflow: auto; overflow-wrap: anywhere; }
+.md-out pre { background: var(--surface); }
+@media (max-width: 640px) { header, main { padding-left: 16px; padding-right: 16px; } select { max-width: 100%; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <div class="sub" id="meta"></div>
+</header>
+<main>
+  <div class="kpis" id="kpis"></div>
+  <div class="card" id="chart-card">
+    <h2>Tokens por mensaje</h2>
+    <div id="chart"></div>
+    <div class="legend" id="chart-legend"></div>
+  </div>
+  <div class="controls">
+    <label>Ir a <select id="jump"></select></label>
+    <label><input type="checkbox" id="o-thinking" checked> Razonamiento</label>
+    <label><input type="checkbox" id="o-system" checked> Sistema y adjuntos</label>
+    <label title="Formatea el markdown de las respuestas y de las salidas que lo son"><input type="checkbox" id="o-markdown" checked> Markdown</label>
+    <button id="expand">Desplegar salidas</button>
+    <button id="collapse">Plegar todo</button>
+  </div>
+  <div id="conv"></div>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>/*__MARKED__*/</script>
+<script>
+const DATA = /*__DATA__*/null;
+
+// ---------- utilidades (las mismas que en el informe) ----------
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtTok = (n) => n >= 1e9 ? (n / 1e9).toFixed(2) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(Math.round(n));
+const fmtMs = (ms) => {
+  if (!ms) return "0 s";
+  const s = ms / 1000;
+  if (s < 60) return s.toFixed(s < 10 ? 1 : 0) + " s";
+  const m = s / 60;
+  if (m < 60) return Math.floor(m) + " min " + Math.round(s % 60) + " s";
+  return Math.floor(m / 60) + " h " + Math.round(m % 60) + " min";
+};
+const fmtDate = (ts) => ts ? new Date(ts).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+const fmtTime = (ts) => ts ? new Date(ts).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+const sumTok = (u) => u[0] + u[1] + u[2] + u[3];
+const shortModel = (m) => String(m || "").replace("claude-", "");
+
+const CAUSE = {
+  ttl: "Caché caducada",
+  tools: "Cambio de herramientas / MCP / skills",
+  compact: "Compactación",
+  model: "Cambio de modelo",
+  mode: "Cambio de modo o permisos",
+  unknown: "Cambio en el prompt (causa desconocida)",
+};
+const ORIGIN = { human: "Tú", queued: "Tú (en cola)", peer: "Aviso de subagente", "task-notification": "Notificación" };
+const AGENT_TOOLS = new Set(["Agent", "Task"]);
+
+const S = DATA.session, SUBS = DATA.subagents;
+
+// ---------- índices ----------
+// Resultado de cada herramienta, el subagente que lanza cada Agent y el subagente que contiene cada llamada
+const RESULTS = new Map(), AGENT_OF_TOOL = new Map(), PARENT_OF_AGENT = new Map();
+const indexEvents = (events, owner) => events.forEach((e) => {
+  if (e.k === "result") RESULTS.set(e.id, e);
+  if (e.k === "tool" && owner) PARENT_OF_AGENT.set(e.id, owner);
+});
+indexEvents(DATA.events, null);
+Object.entries(SUBS).forEach(([id, a]) => { indexEvents(a.events, id); if (a.tool) AGENT_OF_TOOL.set(a.tool, id); });
+const agentParent = (id) => PARENT_OF_AGENT.get(SUBS[id]?.tool) || null;
+// Subagente al que pertenece cada llamada a la API (null = sesión principal), para enlazar con #c=…
+const CALL_OWNER = new Map();
+DATA.events.forEach((e) => { if (e.meta?.id) CALL_OWNER.set(e.meta.id, null); });
+Object.entries(SUBS).forEach(([id, a]) => a.events.forEach((e) => { if (e.meta?.id) CALL_OWNER.set(e.meta.id, id); }));
+// Lo mismo para cada uso de herramienta (#u=…)
+const TOOL_OWNER = new Map();
+DATA.events.forEach((e) => { if (e.k === "tool") TOOL_OWNER.set(e.id, null); });
+Object.entries(SUBS).forEach(([id, a]) => a.events.forEach((e) => { if (e.k === "tool") TOOL_OWNER.set(e.id, id); }));
+
+// Contenido que se pinta al desplegar (los <details> con data-lazy), para que la página cargue rápido
+const LAZY = [];
+const lazy = (fn) => (LAZY.push(fn), LAZY.length - 1);
+
+// ---------- render de eventos ----------
+// Desglose de tokens siempre visible: usage = [entrada, escritura en caché, lectura de caché, salida]
+const tokBreakdown = (u) => `entrada ${fmtTok(u[0])} · escr. caché ${fmtTok(u[1])} · lect. caché ${fmtTok(u[2])} · salida ${fmtTok(u[3])}`;
+function metaLine(m) {
+  if (!m) return "";
+  const u = m.usage;
+  const miss = m.miss ? ` <span class="warn" title="${esc(CAUSE[m.miss.cause] + " · " + fmtTok(m.miss.rewritten) + " tokens reescritos")}">⚠ ${esc(CAUSE[m.miss.cause])}</span>` : "";
+  const copy = m.copy ? ' <span class="tag" title="Esta respuesta se copió de otra sesión (resume/fork) y se cuenta allí">copiada</span>' : "";
+  return `<div class="meta"${m.id ? ` id="c${esc(m.id)}"` : ""}><span class="model">${esc(shortModel(m.model))}</span> · <b>${fmtTok(sumTok(u))} tokens</b> (${tokBreakdown(u)}) · ${fmtMs(m.ms)}${miss}${copy}</div>`;
+}
+
+// Si el texto es JSON válido, lo formatea con sangría y colorea claves, cadenas, números y literales
+const JSON_TOKEN = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+function codeHtml(text) {
+  const t = text.trim();
+  if (!/^[\[{]/.test(t)) return esc(text);
+  let pretty;
+  try { pretty = JSON.stringify(JSON.parse(t), null, 2); } catch { return esc(text); }
+  let html = "", last = 0;
+  for (const m of pretty.matchAll(JSON_TOKEN)) {
+    html += esc(pretty.slice(last, m.index));
+    const cls = m[1] ? (m[2] ? "j-key" : "j-str") : m[3] ? "j-lit" : "j-num";
+    html += `<span class="${cls}">${esc(m[1] || m[0])}</span>${m[2] ? esc(m[2]) : ""}`;
+    last = m.index + m[0].length;
+  }
+  return html + esc(pretty.slice(last));
+}
+
+// Markdown con marked (embebido por el script). El HTML crudo se muestra como texto y solo se enlazan
+// direcciones http(s), mailto o relativas, para que nada de la conversación se ejecute en la página
+const safeUrl = (href) => { const u = String(href || "").trim(); return /^(https?:|mailto:)/i.test(u) || !/^[a-z][\w+.-]*:/i.test(u); };
+const MD = window.marked ? new marked.Marked({
+  gfm: true,
+  renderer: {
+    html({ text }) { return esc(text); },
+    link({ href, title, tokens }) {
+      const inner = this.parser.parseInline(tokens);
+      return safeUrl(href) ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer"${title ? ` title="${esc(title)}"` : ""}>${inner}</a>` : inner;
+    },
+    // Las imágenes no se cargan: se enlazan
+    image({ href, text }) { return safeUrl(href) ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">[imagen: ${esc(text || href)}]</a>` : esc(text); },
+    code({ text, lang }) { return `<pre${lang ? ` title="${esc(lang)}"` : ""}><code>${codeHtml(text)}</code></pre>`; },
+  },
+}) : null;
+const mdHtml = (text) => { try { return MD ? MD.parse(text) : null; } catch { return null; } };
+
+// Texto formateado más su versión original oculta; sin marked, solo el original
+function mdOrRaw(text, mdCls, rawHtml) {
+  const html = mdHtml(text);
+  return html == null ? rawHtml.replace("md-raw", "") : `<div class="${mdCls}">${html}</div>${rawHtml}`;
+}
+
+// Salidas de Read de un .md vienen numeradas («     1\t…» o «     1→…»): se quita la numeración
+const LINE_NO = /^\s*\d+(?:\t|→)/;
+function stripLineNumbers(text) {
+  const lines = text.split("\n");
+  const numbered = lines.filter((l) => l.trim());
+  if (!numbered.length || !numbered.slice(0, 20).every((l) => LINE_NO.test(l))) return text;
+  return lines.map((l) => l.replace(LINE_NO, "")).join("\n");
+}
+const MD_FILE = /\.(md|markdown|mdx)$/i;
+// ¿El resultado de esta herramienta es markdown? Informes de subagentes y lecturas de ficheros .md
+function resultIsMarkdown(e) {
+  if (AGENT_TOOLS.has(e.name)) return true;
+  if (e.name !== "Read") return false;
+  try { return MD_FILE.test(JSON.parse(e.input).file_path || ""); } catch { return MD_FILE.test(e.summary || ""); }
+}
+
+function outBlock(label, text, cut, cls = "out", md = false) {
+  const i = lazy(() => {
+    const raw = `<pre class="md-raw">${codeHtml(text) || '<span class="empty">(vacío)</span>'}</pre>`;
+    const body = md && text.trim() ? mdOrRaw(stripLineNumbers(text), "md md-out", raw) : raw.replace("md-raw", "");
+    return body + (cut ? '<div class="cut">Recortado: el original era más largo.</div>' : "");
+  });
+  const size = text.length > 1000 ? ` · ${fmtTok(text.length)} caracteres${cut ? "+" : ""}` : "";
+  return `<details class="${cls}" data-lazy="${i}"><summary>${label}${size}</summary></details>`;
+}
+
+function toolCard(e) {
+  const r = RESULTS.get(e.id);
+  const agentId = AGENT_TOOLS.has(e.name) ? AGENT_OF_TOOL.get(e.id) : null;
+  let html = `<div class="tool${r?.error ? " error" : ""}"${e.id ? ` id="u${esc(e.id)}"` : ""}><div class="head"><span class="name">${esc(e.name)}</span><span class="sum-text" title="${esc(e.summary)}">${esc(e.summary)}</span></div>`;
+  html += outBlock("Entrada", e.input, e.cut, "in");
+  if (agentId) html += agentBlock(agentId);
+  html += r ? outBlock(r.error ? "Error" : "Resultado", r.text, r.cut, "out", !r.error && resultIsMarkdown(e)) : '<div class="cut">Sin resultado (interrumpida o en curso)</div>';
+  return html + "</div>";
+}
+
+function agentBlock(id) {
+  const a = SUBS[id];
+  const i = lazy(() => `<div class="body">${renderEvents(a.events, false, a.turns)}</div>`);
+  return `<details class="agent" id="a${esc(id)}" data-lazy="${i}"><summary><span class="tag">${esc(a.type)}</span><span class="sum-text">${esc(a.desc)}</span>`
+    + `<span class="muted" style="flex:none">${esc(shortModel(a.model))} · ${fmtTok(sumTok(a.usage))} tokens · ${fmtMs(a.ms)}</span></summary></details>`;
+}
+
+function sysBlock(e, label) {
+  const text = e.text || "";
+  // Resumen en una línea, sin etiquetas envolventes como <system-reminder>
+  const first = text.replace(/<\/?[a-zA-Z][\w-]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
+  if (text.length <= 160 && !text.includes("\n")) {
+    return `<div class="sys"><span class="tag">${esc(label)}</span> ${esc(text)}</div>`;
+  }
+  const i = lazy(() => `<pre>${codeHtml(text)}</pre>${e.cut ? '<div class="cut">Recortado.</div>' : ""}`);
+  return `<details class="sys" data-lazy="${i}"><summary><span class="tag">${esc(label)}</span><span class="sum-text">${esc(first)}</span></summary></details>`;
+}
+
+// Cabecera de turno: tokens (con barra relativa al turno que más gastó) y el desglose del turno
+const turnTotal = (t) => t ? sumTok(t.usage) + sumTok(t.sub_usage) : 0;
+function turnHeader(e, t, top, max) {
+  const name = top ? `Mensaje ${e.i + 1}` : `Turno ${e.i + 1}`;
+  const id = top ? ` id="t${e.i}"` : "";
+  let html = `<div class="thead"${id}><span class="tname">${name}</span><span class="tdate">${fmtDate(e.ts)}</span>`;
+  if (!t) return html + "</div>";
+  const own = sumTok(t.usage), sub = sumTok(t.sub_usage), tot = own + sub;
+  const fresh = t.usage[0] + t.usage[1] + t.usage[3] + t.sub_usage[0] + t.sub_usage[1] + t.sub_usage[3];
+  const pct = (v) => (100 * v / Math.max(1, max)).toFixed(1) + "%";
+  html += `<span class="ttok"><span class="tbar"><i style="width:${pct(own)}"></i><i class="sub" style="width:${pct(sub)}"></i></span>`
+    + `<span class="v">${fmtTok(tot)}</span><span class="l">tokens</span></span>`;
+  // Primera línea: tokens (propios + subagentes); segunda: actividad del turno
+  const all = t.usage.map((v, k) => v + t.sub_usage[k]);
+  const tokens = [];
+  if (sub) tokens.push(`Propios <b>${fmtTok(own)}</b>`, `Subagentes <b>${fmtTok(sub)}</b>`);
+  tokens.push(`Entrada <b>${fmtTok(all[0])}</b>`, `Escr. caché <b>${fmtTok(all[1])}</b>`, `Lect. caché <b>${fmtTok(all[2])}</b>`,
+    `Salida <b>${fmtTok(all[3])}</b>`, `Sin caché leída <b>${fmtTok(fresh)}</b>`);
+  const d = [];
+  d.push(`<b>${t.calls}</b> llamada${t.calls === 1 ? "" : "s"}`);
+  if (t.subagents) d.push(`<b>${t.subagents}</b> subagente${t.subagents === 1 ? "" : "s"}`);
+  d.push(`Tiempo <b>${fmtMs(t.ms)}</b>`);
+  if (t.wait) d.push(`Esperándote <b>${fmtMs(t.wait)}</b>`);
+  if (t.miss) {
+    const causes = Object.entries(t.miss.causes).map(([k, n]) => n + " × " + CAUSE[k]).join("\n");
+    d.push(`<span class="warn" title="${esc(causes + "\n" + fmtTok(t.miss.rew) + " tokens reescritos")}">⚠ ${t.miss.n} caché invalidada${t.miss.n === 1 ? "" : "s"}</span>`);
+  }
+  const row = (items) => `<div class="tdetail">${items.map((x) => `<span>${x}</span>`).join("")}</div>`;
+  return html + row(tokens) + row(d) + "</div>";
+}
+
+function renderEvents(events, top, turns = {}) {
+  let html = "", open = false;
+  const max = Math.max(1, ...Object.values(turns).map(turnTotal));
+  events.forEach((e) => {
+    if (e.meta !== undefined) html += metaLine(e.meta);
+    switch (e.k) {
+      case "turn":
+        // Cierra el bloque del turno anterior y abre uno nuevo
+        if (open) html += "</div></section>";
+        html += `<section class="tblk${top ? "" : " sub"}">${turnHeader(e, turns[e.i], top, max)}<div class="tbody">`;
+        open = true;
+        break;
+      case "user":
+        {
+          // Los avisos de subagente traen su informe, que es markdown
+          const raw = `<div class="bubble md-raw">${esc(e.text)}</div>`;
+          const body = e.origin === "peer" ? mdOrRaw(e.text, "bubble md", raw) : raw.replace("md-raw", "");
+          html += `<div class="msg user"><div class="who"><b>${esc(ORIGIN[e.origin] || e.origin)}</b><span>${fmtTime(e.ts)}</span></div>${body}</div>`;
+        }
+        break;
+      case "text":
+        if (e.text.trim()) html += `<div class="msg assistant">${mdOrRaw(e.text, "bubble md", `<div class="bubble md-raw">${esc(e.text)}</div>`)}</div>`;
+        break;
+      case "thinking": {
+        // Algunos transcripts no guardan el texto del razonamiento, solo su firma
+        if (!e.text.trim()) break;
+        const i = lazy(() => `<pre>${esc(e.text)}</pre>`);
+        html += `<details class="thinking" data-lazy="${i}"><summary>Razonamiento · ${fmtTok(e.text.length)} caracteres</summary></details>`;
+        break;
+      }
+      case "tool":
+        html += toolCard(e);
+        break;
+      case "result":
+        // Los resultados se pintan dentro de su herramienta; aquí solo los huérfanos
+        if (!RESULTS_WITH_TOOL.has(e.id)) html += outBlock(e.error ? "Error de herramienta" : "Resultado de herramienta", e.text, e.cut);
+        break;
+      case "system":
+        html += sysBlock(e, "sistema: " + e.sub);
+        break;
+      case "attachment":
+        html += sysBlock(e, "adjunto: " + e.sub);
+        break;
+    }
+  });
+  if (open) html += "</div></section>";
+  return html || '<p class="empty">Sin eventos.</p>';
+}
+const RESULTS_WITH_TOOL = new Set();
+[DATA.events, ...Object.values(SUBS).map((a) => a.events)].forEach((evs) => evs.forEach((e) => { if (e.k === "tool") RESULTS_WITH_TOOL.add(e.id); }));
+
+// Pinta el contenido perezoso al desplegar (toggle no burbujea: se escucha en captura)
+function fillLazy(d) {
+  if (d.dataset.lazy == null || d.dataset.done) return;
+  d.dataset.done = "1";
+  d.insertAdjacentHTML("beforeend", LAZY[+d.dataset.lazy]());
+}
+document.addEventListener("toggle", (ev) => { if (ev.target.open) fillLazy(ev.target); }, true);
+
+// ---------- cabecera ----------
+function renderHeader() {
+  document.title = S.title + " · Conversación";
+  $("title").textContent = S.title;
+  const back = DATA.report ? ` · <a href="${esc(DATA.report)}#tab=turns&p=${encodeURIComponent(S.project)}&s=${encodeURIComponent(S.id)}">Volver al informe</a>` : "";
+  $("meta").innerHTML = `${esc(S.project)} · ${fmtDate(S.start)} → ${fmtDate(S.end)} · <span class="tag">${esc(S.kind)}</span>${back}`;
+  const k = [
+    [fmtTok(sumTok(S.usage)), "Tokens sesión"],
+    [fmtTok(sumTok(S.sub_usage)), "Tokens subagentes"],
+    [fmtMs(S.ms), "Tiempo sesión"],
+    [fmtMs(S.sub_ms), "Tiempo subagentes"],
+    [String(S.turns), "Mensajes"],
+    [String(S.subagents), "Subagentes"],
+    [String(S.calls), "Llamadas API"],
+  ];
+  $("kpis").innerHTML = k.map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${esc(l)}</div></div>`).join("");
+  // Índice de mensajes: cada inicio de turno con el texto que le sigue
+  const opts = [];
+  DATA.events.forEach((e, idx) => {
+    if (e.k !== "turn") return;
+    const next = DATA.events[idx + 1];
+    const label = next?.k === "user" ? next.text : "(continuación)";
+    const tok = DATA.turns?.[e.i] ? ` (${fmtTok(turnTotal(DATA.turns[e.i]))})` : "";
+    opts.push(`<option value="${e.i}">${e.i + 1}. ${esc(label.replace(/\s+/g, " ").slice(0, 90))}${tok}</option>`);
+  });
+  $("jump").innerHTML = '<option value="">Mensaje…</option>' + opts.join("");
+  $("jump").onchange = (ev) => { if (ev.target.value !== "") location.hash = "t=" + ev.target.value; };
+}
+
+// ---------- opciones (se recuerdan en este navegador) ----------
+const store = {
+  get: (k, d) => { try { const v = localStorage.getItem("conv." + k); return v == null ? d : v === "1"; } catch { return d; } },
+  set: (k, v) => { try { localStorage.setItem("conv." + k, v ? "1" : "0"); } catch { /* sin almacenamiento */ } },
+};
+function bindOption(id, key, cls) {
+  const box = $(id);
+  box.checked = store.get(key, true);
+  const apply = () => { document.body.classList.toggle(cls, !box.checked); store.set(key, box.checked); };
+  box.onchange = apply;
+  apply();
+}
+
+// ---------- saltar a #t=… o #a=… ----------
+function openAgent(id) {
+  const chain = [];
+  for (let cur = id; cur && SUBS[cur]; cur = agentParent(cur)) chain.unshift(cur);
+  let el = null;
+  chain.forEach((cur) => { el = document.getElementById("a" + cur); if (el) { el.open = true; fillLazy(el); } });
+  return el;
+}
+function followHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  document.querySelectorAll(".target").forEach((el) => el.classList.remove("target"));
+  let el = null;
+  if (p.get("c")) {
+    // Una llamada concreta: si es de un subagente, se despliega antes
+    const owner = CALL_OWNER.get(p.get("c"));
+    if (owner) openAgent(owner);
+    el = document.getElementById("c" + p.get("c"));
+  } else if (p.get("u")) {
+    // Un uso de herramienta: se despliega su subagente (si lo hay) y su resultado
+    const owner = TOOL_OWNER.get(p.get("u"));
+    if (owner) openAgent(owner);
+    el = document.getElementById("u" + p.get("u"));
+    const out = el?.querySelector(":scope > details.out");
+    if (out) { out.open = true; fillLazy(out); }
+  } else if (p.get("a")) el = openAgent(p.get("a"));
+  else if (p.get("t") != null) el = document.getElementById("t" + p.get("t"));
+  if (el) { el.classList.add("target"); el.scrollIntoView({ block: "start" }); }
+}
+
+// ---------- gráfico de tokens por mensaje ----------
+// Una barra por mensaje de la sesión principal (con sus subagentes), apilada por tipo de token. Clic: salta al mensaje
+const TYPE_SEGS = [[2, "Lectura de caché", "var(--t-cr)"], [1, "Escritura en caché", "var(--t-cw)"], [0, "Entrada", "var(--t-in)"], [3, "Salida", "var(--t-out)"]];
+function renderChart() {
+  $("tip").style.display = "none";
+  const bars = [];
+  DATA.events.forEach((e, idx) => {
+    const t = e.k === "turn" ? DATA.turns?.[e.i] : null;
+    if (!t) return;
+    const next = DATA.events[idx + 1];
+    const label = next?.k === "user" ? next.text.replace(/\s+/g, " ").trim() : "(continuación)";
+    bars.push({ i: e.i, ts: e.ts, label, vals: TYPE_SEGS.map(([k]) => t.usage[k] + t.sub_usage[k]), miss: t.miss?.n || 0, sub: sumTok(t.sub_usage) });
+  });
+  if (!bars.length) { $("chart-card").style.display = "none"; return; }
+  const totals = bars.map((b) => b.vals.reduce((a, v) => a + v, 0));
+  // Escala recortada al percentil 95 (como en el informe): las barras más altas llegan arriba con ▲
+  let max = Math.max(1, ...totals);
+  const sorted = [...totals].sort((a, b) => a - b), p95 = sorted[Math.floor(0.95 * (sorted.length - 1))];
+  if (p95 > 0 && p95 < max) max = p95;
+  const clipped = totals.some((t) => t > max);
+  $("chart-legend").innerHTML = TYPE_SEGS.map(([, l, c]) => `<span><i style="background:${c}"></i>${esc(l)}</span>`).join("")
+    + '<span style="color:var(--warn)">⚠ Con cachés invalidadas</span>'
+    + (clipped ? "<span>▲ Se sale de la escala (por encima del percentil 95)</span>" : "");
+  const W = $("chart").clientWidth || 800, H = 160, padL = 52, padB = 20, padT = 16;
+  const bw = (W - padL) / bars.length, gap = Math.min(2, bw * 0.2);
+  const y = (v) => H - padB - (H - padB - padT) * Math.min(v, max) / max;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">`;
+  for (let i = 0; i <= 3; i++) {
+    const v = max * i / 3, yy = y(v);
+    svg += `<line x1="${padL}" x2="${W}" y1="${yy}" y2="${yy}" stroke="var(--grid)"/><text x="${padL - 6}" y="${yy + 4}" text-anchor="end" font-size="10" fill="var(--muted)">${fmtTok(v)}</text>`;
+  }
+  bars.forEach((b, i) => {
+    const w = Math.min(48, Math.max(1, bw - gap)), x = padL + i * bw + (bw - w) / 2;
+    let acc = 0;
+    b.vals.forEach((v, j) => {
+      if (!v) return;
+      const y0 = y(acc), y1 = y(acc + v);
+      svg += `<rect x="${x}" y="${y1}" width="${w}" height="${Math.max(0, y0 - y1 - (acc ? 1 : 0))}" fill="${TYPE_SEGS[j][2]}"/>`;
+      acc += v;
+    });
+    if (totals[i] > max) svg += `<text x="${x + w / 2}" y="${padT - 3}" text-anchor="middle" font-size="9" fill="var(--text-2)">▲</text>`;
+    else if (b.miss && bw >= 6) svg += `<text x="${x + w / 2}" y="${y(acc) - 3}" text-anchor="middle" font-size="10" fill="var(--warn)">⚠</text>`;
+  });
+  // Eje X: número de mensaje, tantos como quepan
+  const step = Math.ceil(bars.length / Math.max(1, Math.floor((W - padL) / 40)));
+  bars.forEach((b, i) => { if (i % step === 0) svg += `<text x="${padL + i * bw + bw / 2}" y="${H - 5}" text-anchor="middle" font-size="10" fill="var(--muted)">${b.i + 1}</text>`; });
+  // Una sola zona sensible: la barra se calcula por la posición del ratón (sirve aunque las barras sean muy finas)
+  svg += `<rect class="hit" x="${padL}" y="${padT}" width="${W - padL}" height="${H - padB - padT}" fill="transparent"/></svg>`;
+  $("chart").innerHTML = svg;
+  const tip = $("tip"), hit = $("chart").querySelector(".hit");
+  const barAt = (e) => { const r = hit.getBoundingClientRect(), i = Math.floor((e.clientX - r.left) / r.width * bars.length); return i >= 0 && i < bars.length ? i : -1; };
+  hit.onmousemove = (e) => {
+    const i = barAt(e); if (i < 0) { tip.style.display = "none"; return; }
+    const b = bars[i], label = b.label.length > 120 ? b.label.slice(0, 120) + "…" : b.label;
+    tip.innerHTML = `<b>Mensaje ${b.i + 1}</b> <span class="muted">${esc(fmtDate(b.ts))}</span><br>${esc(label)}`
+      + TYPE_SEGS.map(([, l, c], j) => `<br><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${c};margin-right:4px"></i>${esc(l)}: ${fmtTok(b.vals[j])}`).join("")
+      + `<br>Total: ${fmtTok(totals[i])}${totals[i] > max ? " ▲ fuera de escala" : ""}`
+      + (b.sub ? `<br><span class="muted">De ellos, subagentes: ${fmtTok(b.sub)}</span>` : "")
+      + (b.miss ? `<br><span style="color:var(--warn)">⚠ ${b.miss} ${b.miss === 1 ? "caché invalidada" : "cachés invalidadas"}</span>` : "")
+      + '<br><span class="muted">Clic para ir a este mensaje</span>';
+    tip.style.display = "block";
+    tip.style.left = Math.min(e.clientX + 12, innerWidth - 430) + "px"; tip.style.top = e.clientY + 12 + "px";
+  };
+  hit.onmouseleave = () => tip.style.display = "none";
+  hit.onclick = (e) => {
+    const i = barAt(e); if (i < 0) return;
+    tip.style.display = "none";
+    const hash = "#t=" + bars[i].i;
+    // Si ya estamos en ese mensaje, hashchange no salta: se vuelve a seguir a mano
+    if (location.hash === hash) followHash(); else location.hash = hash;
+  };
+}
+
+(function init() {
+  renderHeader();
+  renderChart();
+  $("conv").innerHTML = renderEvents(DATA.events, true, DATA.turns);
+  bindOption("o-thinking", "thinking", "hide-thinking");
+  bindOption("o-system", "system", "hide-system");
+  bindOption("o-markdown", "markdown", "no-md");
+  $("expand").onclick = () => document.querySelectorAll("#conv details.out").forEach((d) => { d.open = true; fillLazy(d); });
+  $("collapse").onclick = () => document.querySelectorAll("#conv details[open]").forEach((d) => d.open = false);
+  addEventListener("hashchange", followHash);
+  let timer;
+  addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(renderChart, 150); });
+  followHash();
+})();
+</script>
+</body>
+</html>

@@ -11,6 +11,7 @@
   --text: #0b0b0b; --text-2: #52514e; --muted: #7a7973;
   --accent: #2a78d6; --accent-soft: #2a78d61f; --bar: #2a78d6; --bar-2: #eb6834;
   --grid: #e6e4de;
+  --t-in: #7a5af5; --t-cw: #eb6834; --t-cr: #9cc3ef; --t-out: #2f9e6b;
   --warn: #b26b00; --warn-soft: #eda10026;
 }
 @media (prefers-color-scheme: dark) {
@@ -20,6 +21,7 @@
     --text: #f0efec; --text-2: #c3c2b7; --muted: #8f8e86;
     --accent: #3987e5; --accent-soft: #3987e526; --bar: #3987e5; --bar-2: #d95926;
     --grid: #2a2a27;
+    --t-in: #9580ff; --t-cw: #d95926; --t-cr: #4a6d96; --t-out: #3fb47f;
     --warn: #f0b542; --warn-soft: #c9850033;
   }
 }
@@ -29,6 +31,7 @@
   --text: #f0efec; --text-2: #c3c2b7; --muted: #8f8e86;
   --accent: #3987e5; --accent-soft: #3987e526; --bar: #3987e5; --bar-2: #d95926;
   --grid: #2a2a27;
+  --t-in: #9580ff; --t-cw: #d95926; --t-cr: #4a6d96; --t-out: #3fb47f;
   --warn: #f0b542; --warn-soft: #c9850033;
 }
 * { box-sizing: border-box; }
@@ -94,6 +97,13 @@ a.conv { color: var(--accent); text-decoration: none; padding: 0 6px; font-weigh
 a.conv:hover { text-decoration: underline; }
 .crumbs a.conv-all { margin-left: auto; font-size: 12px; }
 .legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-2); margin-top: 6px; }
+.chart-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.chart-head h2 { margin: 0; }
+.seg { margin-left: auto; display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg button { font: inherit; font-size: 12px; border: 0; background: var(--surface); color: var(--text-2); padding: 3px 10px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button.on { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+#chart .hit { cursor: pointer; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 @media (max-width: 640px) { header, main { padding-left: 16px; padding-right: 16px; } input[type=search] { width: 100%; } }
 </style>
@@ -124,9 +134,9 @@ a.conv:hover { text-decoration: underline; }
   <div class="kpis" id="kpis"></div>
 
   <div class="card">
-    <h2 id="chart-title">Por día</h2>
+    <div class="chart-head"><h2 id="chart-title">Por día</h2><div class="seg" id="chart-stack"></div></div>
     <div id="chart"></div>
-    <div class="legend"><span><i style="background:var(--bar)"></i>Sesión principal</span><span><i style="background:var(--bar-2)"></i>Subagentes</span><span style="color:var(--warn)">⚠ Día con cachés invalidadas</span></div>
+    <div class="legend" id="chart-legend"></div>
   </div>
 
   <div class="card">
@@ -166,7 +176,7 @@ const TOK = {
   output: (u) => u[3],
   cache: (u) => u[2],
 };
-const state = { project: "", from: "", to: "", metric: "total", search: "", session: null, turn: null, agent: null, agentType: "", tab: "projects", sort: null };
+const state = { project: "", from: "", to: "", metric: "total", search: "", session: null, turn: null, agent: null, agentType: "", tab: "projects", sort: null, stack: "" };
 const tok = (u) => TOK[state.metric === "time" ? "total" : state.metric](u);
 
 // ---------- índices ----------
@@ -218,6 +228,7 @@ function stateToHash() {
   if (state.to) p.set("to", state.to);
   if (state.metric !== "total") p.set("m", state.metric);
   if (state.search) p.set("q", state.search);
+  if (state.stack) p.set("st", state.stack);
   return "#" + p.toString();
 }
 
@@ -240,6 +251,7 @@ function hashToState() {
     to: p.get("to") || "",
     metric: p.get("m") || "total",
     search: p.get("q") || "",
+    stack: ["agent", "type"].includes(p.get("st")) ? p.get("st") : "",
     sort: null,
   });
 }
@@ -276,6 +288,15 @@ const agentLabel = (a) => a == null ? "principal" : A[a].type;
 const convUrl = (si, hash = "") => DATA.conv_dir ? `${DATA.conv_dir}/${encodeURIComponent(S[si].id)}.html${hash}` : "";
 const convLink = (url) => url ? `<a class="conv" href="${esc(url)}" target="_blank" rel="noopener" title="Ver la conversación completa">↗</a>` : "";
 const convCol = () => ({ key: "conv", label: "Ver", fmt: (v) => convLink(v) });
+const openConv = (url) => { if (url) window.open(url, "_blank", "noopener"); };
+
+// Datos de cada barra del gráfico por elemento: u = uso propio, su = uso de subagentes (formato usage), ms / sms = tiempos
+const ZERO = [0, 0, 0, 0];
+const callChart = (c, label) => {
+  const main = c.a == null, url = c.id ? convUrl(c.s, "#c=" + encodeURIComponent(c.id)) : "";
+  return { ts: c.start, u: main ? c.usage : ZERO, su: main ? ZERO : c.usage, ms: main ? c.ms : 0, sms: main ? 0 : c.ms,
+    label, miss: c.miss ? 1 : 0, go: url ? () => openConv(url) : null, hint: "abrir esta respuesta en la conversación" };
+};
 
 // ---------- filtros ----------
 function inRange(ts) {
@@ -332,7 +353,9 @@ function viewSessions() {
     const own = tok(s.usage), sub = tok(s.sub_usage);
     rows.push({ si, start: s.start, project: s.project, title: s.title, kind: s.kind, turns: s.turns, subagents: s.subagents,
       own, sub, tot: own + sub, ms: s.active_ms, subms: s.sub_ms, totms: s.active_ms + s.sub_ms,
-      miss: MISS_SESSION.get(si), missN: MISS_SESSION.get(si)?.n || 0, conv: convUrl(si) });
+      miss: MISS_SESSION.get(si), missN: MISS_SESSION.get(si)?.n || 0, conv: convUrl(si),
+      chart: { ts: s.start, u: s.usage, su: s.sub_usage, ms: s.active_ms, sms: s.sub_ms, label: s.title, miss: MISS_SESSION.get(si)?.n || 0,
+        go: () => goSession(si), hint: "ver sus mensajes" } });
   });
   return {
     help: "Cada conversación (fichero de sesión). «Tiempo sesión» suma lo que tardó cada turno descontando esperas de tus respuestas; los subagentes corren en paralelo, por eso se muestran aparte. Clic para ver sus mensajes.",
@@ -364,7 +387,9 @@ function viewTurns() {
     const own = tok(t.usage), sub = tok(t.sub_usage);
     rows.push({ ti, start: t.start, project: S[t.s].project, session: S[t.s].title, origin: t.origin, prompt: t.prompt,
       calls: t.calls, subagents: t.subagents, own, sub, tot: own + sub, ms: t.ms, wait: t.wait,
-      miss: MISS_TURN.get(ti), missN: MISS_TURN.get(ti)?.n || 0, conv: convUrl(t.s, "#t=" + t.i) });
+      miss: MISS_TURN.get(ti), missN: MISS_TURN.get(ti)?.n || 0, conv: convUrl(t.s, "#t=" + t.i),
+      chart: { ts: t.start, u: t.usage, su: t.sub_usage, ms: t.ms, sms: 0, label: t.prompt || "(mensaje)", miss: MISS_TURN.get(ti)?.n || 0,
+        go: () => goTurn(ti), hint: t.subagents ? "ver sus subagentes" : "ver sus llamadas" } });
   });
   return {
     help: "Cada mensaje que inicia un turno (tuyo, un aviso de un subagente que termina o una notificación) con todo lo que el agente hizo hasta el siguiente. «Tokens subagentes» son los de los subagentes lanzados en ese turno. Clic para ver sus subagentes y llamadas.",
@@ -401,7 +426,9 @@ function viewSubagents() {
     rows.push({ ai, start: a.start, project: S[a.s].project, session: S[a.s].title, type: a.type, desc: a.desc, model: a.model,
       calls: a.calls, tot: tok(a.usage), ms: a.ms, miss: MISS_AGENT.get(ai), missN: MISS_AGENT.get(ai)?.n || 0,
       launcher: a.turn != null ? T[a.turn].prompt : a.parent != null ? "(subagente " + A[a.parent].type + ")" : "",
-      conv: convUrl(a.s, "#a=" + encodeURIComponent(a.id)) });
+      conv: convUrl(a.s, "#a=" + encodeURIComponent(a.id)),
+      chart: { ts: a.start, u: ZERO, su: a.usage, ms: 0, sms: a.ms, label: a.type + " · " + a.desc, miss: MISS_AGENT.get(ai)?.n || 0,
+        go: () => goAgent(ai), hint: "ver sus llamadas" } });
   });
   return {
     help: "Cada ejecución de un subagente. «Tiempo» suma sus tramos de trabajo (si se reanuda días después, la espera no cuenta). Clic para ver sus llamadas a la API.",
@@ -461,7 +488,8 @@ function viewCalls() {
     if (!callOk(c) || !inRange(c.start) || !matches(c.text, c.tools.join(" "), agentLabel(c.a), c.model)) return;
     rows.push({ start: c.start, project: S[c.s].project, agent: agentLabel(c.a), model: c.model, tools: c.tools.join(", "),
       inp: c.usage[0], cw: c.usage[1], cr: c.usage[2], out: c.usage[3], tot: tok(c.usage), ms: c.ms, text: c.text, c,
-      conv: c.id ? convUrl(c.s, "#c=" + encodeURIComponent(c.id)) : "" });
+      conv: c.id ? convUrl(c.s, "#c=" + encodeURIComponent(c.id)) : "",
+      chart: callChart(c, agentLabel(c.a) + (c.tools.length ? " · " + c.tools.join(", ") : "") + (c.text ? " · " + c.text : "")) });
   });
   return {
     help: "Cada respuesta individual del modelo. «Tiempo» es lo que tardó en responder (desde que recibió la petición hasta el último bloque). ↗ abre esa respuesta en la conversación completa.",
@@ -519,7 +547,9 @@ function viewRuns() {
   R.forEach((r) => {
     if (!runOk(r) || !inRange(r.ts) || !matches(r.tool, r.input)) return;
     rows.push({ start: r.ts, project: S[r.s].project, agent: agentLabel(r.a), tool: r.tool, input: r.input, ms: r.ms,
-      conv: r.id ? convUrl(r.s, "#u=" + encodeURIComponent(r.id)) : "" });
+      conv: r.id ? convUrl(r.s, "#u=" + encodeURIComponent(r.id)) : "",
+      chart: { ts: r.ts, u: ZERO, su: ZERO, ms: r.a == null ? r.ms : 0, sms: r.a == null ? 0 : r.ms, label: r.tool + (r.input ? " · " + r.input : ""), miss: 0,
+        go: r.id ? () => openConv(convUrl(r.s, "#u=" + encodeURIComponent(r.id))) : null, hint: "abrir esta herramienta en la conversación" } });
   });
   return {
     help: "Cada ejecución de herramienta, de la más lenta a la más rápida. ↗ abre esa llamada a la herramienta, con su resultado, en la conversación completa.",
@@ -566,7 +596,8 @@ function viewCacheMisses() {
     rows.push({ c, t, start: c.start, project: S[c.s].project, session: S[c.s].title, agent: agentLabel(c.a), cause: c.miss.cause,
       detail: causeDetail(c), prev: c.miss.prev_ctx, read: c.usage[2], rew: c.miss.rewritten, gap: c.miss.gap,
       prompt: t != null ? T[t].prompt : "",
-      conv: c.id ? convUrl(c.s, "#c=" + encodeURIComponent(c.id)) : "" });
+      conv: c.id ? convUrl(c.s, "#c=" + encodeURIComponent(c.id)) : "",
+      chart: callChart(c, agentLabel(c.a) + " · " + CAUSE[c.miss.cause] + " · " + fmtTok(c.miss.rewritten) + " reescritos") });
   });
   return {
     help: "Llamadas en las que el modelo tuvo que volver a escribir en caché un contexto que debería haber leído. Escribir en caché cuesta mucho más que leer, y cuenta más contra los límites de uso. Causa más habitual: dejar pasar más de 5 min (o 1 h) entre mensajes. Clic para ver el mensaje en que ocurrió; ↗ abre esa respuesta en la conversación completa.",
@@ -712,57 +743,134 @@ function renderKpis() {
   $("kpis").querySelectorAll("[data-tab]").forEach((el) => el.onclick = () => go({ tab: el.dataset.tab }));
 }
 
-function renderChart() {
-  const isTime = state.metric === "time";
-  const days = new Map();
-  const add = (ts, main, sub) => { if (!ts) return; const d = dayKey(ts); const r = days.get(d) || [0, 0]; r[0] += main; r[1] += sub; days.set(d, r); };
-  if (isTime) {
-    T.forEach((t, ti) => { if (sessionOk(t.s) && turnOk(ti) && inRange(t.start)) add(t.start, t.ms, 0); });
-    A.forEach((a, ai) => { if (subagentOk(a, ai) && inRange(a.start) && (state.agent == null || ai === state.agent)) add(a.start, 0, a.ms); });
+// ---------- gráfico ----------
+// Tipos de token que cuentan en cada métrica, en orden de apilado (de abajo arriba). usage = [input, cache_write, cache_read, output]
+const TYPE_SEGS = [[2, "Lectura de caché", "var(--t-cr)"], [1, "Escritura en caché", "var(--t-cw)"], [0, "Entrada", "var(--t-in)"], [3, "Salida", "var(--t-out)"]];
+const METRIC_TYPES = { total: [0, 1, 2, 3], fresh: [0, 1, 3], output: [3], cache: [2] };
+const AGENT_SEGS = [["Sesión principal", "var(--bar)"], ["Subagentes", "var(--bar-2)"]];
+// Pestañas con una barra por fila; el resto, dentro de una sesión, dibuja sus mensajes
+const ITEM_TABS = { sessions: "sesión", turns: "mensaje", subagents: "subagente", calls: "llamada", cache: "llamada", runs: "ejecución" };
+// Desglose por defecto de cada pestaña cuando no se ha elegido uno
+const TYPE_DEFAULT_TABS = new Set(["subagents", "calls", "cache"]);
+// Herramientas cuyo tiempo es esperarte a ti, no trabajo
+const WAIT_TOOLS = new Set(["AskUserQuestion", "ExitPlanMode"]);
+
+function chartSpec() {
+  const byItem = state.session != null;
+  const tab = byItem && ITEM_TABS[state.tab] ? state.tab : "turns";
+  const isTime = state.metric === "time" || (byItem && tab === "runs");
+  const stack = isTime ? "agent" : state.stack || (byItem && TYPE_DEFAULT_TABS.has(tab) ? "type" : "agent");
+  const segDefs = stack === "type" ? TYPE_SEGS.filter(([i]) => METRIC_TYPES[state.metric].includes(i)).map(([, l, c]) => [l, c]) : AGENT_SEGS;
+  // Valores de cada segmento a partir del uso propio (u), el de subagentes (su) y los tiempos
+  const segs = (u, su, ms, sms) => isTime ? [ms, sms]
+    : stack === "type" ? TYPE_SEGS.filter(([i]) => METRIC_TYPES[state.metric].includes(i)).map(([i]) => u[i] + su[i])
+    : [tok(u), tok(su)];
+  let bars;
+  if (byItem) {
+    const v = TABS.find((t) => t[0] === tab)[2]();
+    // En Ejecuciones no se dibujan las esperas a tu respuesta: no son trabajo y aplastan la escala
+    bars = v.rows.filter((r) => r.chart?.ts && !(tab === "runs" && WAIT_TOOLS.has(r.tool))).sort((a, b) => a.chart.ts < b.chart.ts ? -1 : a.chart.ts > b.chart.ts ? 1 : 0).map(({ chart: c }) => ({
+      axis: fmtDate(c.ts), title: c.label, sub: fmtDate(c.ts), vals: segs(c.u, c.su, c.ms, c.sms), miss: c.miss, go: c.go, hint: c.hint,
+    }));
   } else {
-    scopedCalls().forEach((c) => c.a == null ? add(c.start, tok(c.usage), 0) : add(c.start, 0, tok(c.usage)));
+    const days = new Map();
+    const day = (ts) => { const d = dayKey(ts); let r = days.get(d); if (!r) days.set(d, r = { u: [0, 0, 0, 0], su: [0, 0, 0, 0], ms: 0, sms: 0, miss: 0 }); return r; };
+    scopedCalls().forEach((c) => {
+      if (!c.start) return;
+      const r = day(c.start), dst = c.a == null ? r.u : r.su;
+      for (let i = 0; i < 4; i++) dst[i] += c.usage[i];
+      if (c.miss) r.miss++;
+    });
+    if (isTime) {
+      T.forEach((t, ti) => { if (t.start && sessionOk(t.s) && turnOk(ti) && inRange(t.start)) day(t.start).ms += t.ms; });
+      A.forEach((a, ai) => { if (a.start && subagentOk(a, ai) && inRange(a.start) && (state.agent == null || ai === state.agent)) day(a.start).sms += a.ms; });
+    }
+    const keys = [...days.keys()].sort();
+    bars = [];
+    if (keys.length) {
+      // Rellenar días vacíos
+      const d1 = new Date(keys[keys.length - 1] + "T00:00");
+      for (let d = new Date(keys[0] + "T00:00"); d <= d1; d.setDate(d.getDate() + 1)) {
+        const k = dayKey(d.getTime()), r = days.get(k) || { u: ZERO, su: ZERO, ms: 0, sms: 0, miss: 0 };
+        bars.push({ axis: k.slice(5), title: k, vals: segs(r.u, r.su, r.ms, r.sms), miss: r.miss, go: () => go({ from: k, to: k }), hint: "filtrar este día" });
+      }
+    }
   }
-  $("chart-title").textContent = (isTime ? "Tiempo" : $("f-metric").selectedOptions[0].text) + " por día";
-  const keys = [...days.keys()].sort();
-  if (!keys.length) { $("chart").innerHTML = '<p class="muted">Sin datos para estos filtros.</p>'; return; }
-  // Rellenar días vacíos
-  const all = []; const d0 = new Date(keys[0] + "T00:00"), d1 = new Date(keys[keys.length - 1] + "T00:00");
-  for (let d = new Date(d0); d <= d1; d.setDate(d.getDate() + 1)) all.push(dayKey(d.getTime()));
-  const vals = all.map((k) => days.get(k) || [0, 0]);
-  const missDays = new Map();
-  scopedCalls().forEach((c) => { if (c.miss) { const d = dayKey(c.start); missDays.set(d, (missDays.get(d) || 0) + 1); } });
-  const max = Math.max(1, ...vals.map((v) => v[0] + v[1]));
+  const what = isTime ? "Tiempo" : $("f-metric").selectedOptions[0].text;
+  const title = byItem ? `${what} por ${ITEM_TABS[tab]}` : `${what} por día`;
+  return { bars, segDefs, isTime, stack, title, byItem, clip: byItem, missLabel: byItem ? "con cachés invalidadas" : "Día con cachés invalidadas" };
+}
+
+function renderChart() {
+  // Al redibujar, el tooltip anterior ya no corresponde a ninguna barra
+  $("tip").style.display = "none";
+  const spec = chartSpec();
+  const { bars, segDefs, isTime } = spec;
+  $("chart-title").textContent = spec.title;
+  // Selector de desglose (no aplica al tiempo)
+  $("chart-stack").innerHTML = isTime ? "" : [["agent", "Principal / subagentes"], ["type", "Por tipo de token"]]
+    .map(([k, l]) => `<button class="${spec.stack === k ? "on" : ""}" data-k="${k}">${l}</button>`).join("");
+  $("chart-stack").querySelectorAll("button").forEach((b) => b.onclick = () => go({ stack: b.dataset.k, sort: state.sort }, { replace: true }));
+  $("chart-legend").innerHTML = segDefs.map(([l, c]) => `<span><i style="background:${c}"></i>${esc(l)}</span>`).join("")
+    + `<span style="color:var(--warn)">⚠ ${esc(spec.missLabel)}</span>`;
+  if (!bars.length) { $("chart").innerHTML = '<p class="muted">Sin datos para estos filtros.</p>'; return; }
+  const sumOf = (v) => v.reduce((a, b) => a + b, 0);
+  const totals = bars.map((b) => sumOf(b.vals));
+  let max = Math.max(1, ...totals);
+  // Gráficos por elemento: escala recortada al percentil 95; las barras más altas se cortan arriba y se marcan con ▲
+  if (spec.clip) {
+    const sorted = [...totals].sort((a, b) => a - b), p95 = sorted[Math.floor(0.95 * (sorted.length - 1))];
+    if (p95 > 0 && p95 < max) max = p95;
+  }
+  if (totals.some((t) => t > max)) $("chart-legend").insertAdjacentHTML("beforeend", "<span>▲ Se sale de la escala (por encima del percentil 95)</span>");
   const W = $("chart").clientWidth || 800, H = 180, padL = 52, padB = 20, padT = 16;
-  const bw = (W - padL) / all.length, gap = Math.min(2, bw * 0.2);
+  const bw = (W - padL) / bars.length, gap = Math.min(2, bw * 0.2);
   const fmt = isTime ? (v) => fmtMs(v) : fmtTok;
-  const y = (v) => H - padB - (H - padB - padT) * v / max;
+  const y = (v) => H - padB - (H - padB - padT) * Math.min(v, max) / max;
   let svg = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">`;
   for (let i = 0; i <= 3; i++) {
     const v = max * i / 3, yy = y(v);
     svg += `<line x1="${padL}" x2="${W}" y1="${yy}" y2="${yy}" stroke="var(--grid)"/><text x="${padL - 6}" y="${yy + 4}" text-anchor="end" font-size="10" fill="var(--muted)">${fmt(v)}</text>`;
   }
-  vals.forEach((v, i) => {
+  bars.forEach((b, i) => {
     const w = Math.min(48, Math.max(1, bw - gap)), x = padL + i * bw + (bw - w) / 2;
-    const yMain = y(v[0]), ySub = y(v[0] + v[1]);
-    if (v[0]) svg += `<rect x="${x}" y="${yMain}" width="${w}" height="${H - padB - yMain}" fill="var(--bar)"/>`;
-    if (v[1]) svg += `<rect x="${x}" y="${ySub}" width="${w}" height="${Math.max(0, yMain - ySub - (v[0] ? 1 : 0))}" fill="var(--bar-2)" rx="1"/>`;
-    if (missDays.get(all[i])) svg += `<text x="${x + w / 2}" y="${Math.min(yMain, ySub) - 3}" text-anchor="middle" font-size="10" fill="var(--warn)">⚠</text>`;
-    svg += `<rect class="hit" data-i="${i}" x="${padL + i * bw}" y="${padT}" width="${bw}" height="${H - padB - padT}" fill="transparent"/>`;
+    let acc = 0;
+    b.vals.forEach((v, j) => {
+      if (!v) return;
+      const y0 = y(acc), y1 = y(acc + v);
+      svg += `<rect x="${x}" y="${y1}" width="${w}" height="${Math.max(0, y0 - y1 - (acc ? 1 : 0))}" fill="${segDefs[j][1]}"/>`;
+      acc += v;
+    });
+    if (totals[i] > max) svg += `<text x="${x + w / 2}" y="${padT - 3}" text-anchor="middle" font-size="9" fill="var(--text-2)">▲</text>`;
+    else if (b.miss && bw >= 6) svg += `<text x="${x + w / 2}" y="${y(acc) - 3}" text-anchor="middle" font-size="10" fill="var(--warn)">⚠</text>`;
   });
-  const step = Math.ceil(all.length / Math.max(1, Math.floor((W - padL) / 70)));
-  all.forEach((k, i) => { if (i % step === 0) svg += `<text x="${padL + i * bw + bw / 2}" y="${H - 5}" text-anchor="middle" font-size="10" fill="var(--muted)">${k.slice(5)}</text>`; });
+  // Etiquetas del eje X: tantas como quepan
+  const step = Math.ceil(bars.length / Math.max(1, Math.floor((W - padL) / (spec.byItem ? 110 : 70))));
+  bars.forEach((b, i) => { if (i % step === 0) svg += `<text x="${padL + i * bw + bw / 2}" y="${H - 5}" text-anchor="middle" font-size="10" fill="var(--muted)">${esc(b.axis)}</text>`; });
+  // Una sola zona sensible: con cientos de barras finas, la barra se calcula por la posición del ratón
+  svg += `<rect class="hit" x="${padL}" y="${padT}" width="${W - padL}" height="${H - padB - padT}" fill="transparent"/>`;
   svg += "</svg>";
   $("chart").innerHTML = svg;
-  const tip = $("tip");
-  $("chart").querySelectorAll(".hit").forEach((r) => {
-    r.onmousemove = (e) => {
-      const i = +r.dataset.i, v = vals[i];
-      tip.innerHTML = `<b>${all[i]}</b><br>Sesión principal: ${fmt(v[0])}<br>Subagentes: ${fmt(v[1])}<br>Total: ${fmt(v[0] + v[1])}${missDays.get(all[i]) ? `<br><span style="color:var(--warn)">⚠ ${missDays.get(all[i])} cachés invalidadas</span>` : ""}<br><span class="muted">Clic para filtrar este día</span>`;
-      tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 12, innerWidth - 200) + "px"; tip.style.top = e.clientY + 12 + "px";
-    };
-    r.onmouseleave = () => tip.style.display = "none";
-    r.onclick = () => go({ from: all[+r.dataset.i], to: all[+r.dataset.i] });
-  });
+  const tip = $("tip"), hit = $("chart").querySelector(".hit");
+  const barAt = (e) => {
+    const box = hit.getBoundingClientRect();
+    const i = Math.floor((e.clientX - box.left) / box.width * bars.length);
+    return i >= 0 && i < bars.length ? i : -1;
+  };
+  hit.onmousemove = (e) => {
+    const i = barAt(e); if (i < 0) { tip.style.display = "none"; return; }
+    const b = bars[i], title = b.title.length > 120 ? b.title.slice(0, 120) + "…" : b.title;
+    hit.style.cursor = b.go ? "pointer" : "default";
+    tip.innerHTML = `<b>${esc(title)}</b>${b.sub ? `<br><span class="muted">${esc(b.sub)}</span>` : ""}`
+      + segDefs.map(([l, c], j) => `<br><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${c};margin-right:4px"></i>${esc(l)}: ${fmt(b.vals[j])}`).join("")
+      + `<br>Total: ${fmt(sumOf(b.vals))}${totals[i] > max ? " ▲ fuera de escala" : ""}`
+      + (b.miss ? `<br><span style="color:var(--warn)">⚠ ${b.miss} ${b.miss === 1 ? "caché invalidada" : "cachés invalidadas"}</span>` : "")
+      + (b.go ? `<br><span class="muted">Clic para ${esc(b.hint)}</span>` : "");
+    tip.style.display = "block"; tip.style.maxWidth = "420px";
+    tip.style.left = Math.min(e.clientX + 12, innerWidth - 430) + "px"; tip.style.top = e.clientY + 12 + "px";
+  };
+  hit.onmouseleave = () => tip.style.display = "none";
+  hit.onclick = (e) => { const i = barAt(e); if (i >= 0 && bars[i].go) { tip.style.display = "none"; bars[i].go(); } };
 }
 
 function render() {

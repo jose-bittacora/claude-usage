@@ -68,6 +68,7 @@ Los filtros que no son niveles (tipo de subagente y fechas) aparecen como etique
 
 Las tablas solo muestran el principio de cada mensaje. Para ver todo lo que pasó en una sesión, pulsa **↗** en la columna «Ver» de las pestañas Sesiones, Mensajes o Subagentes, o **Ver conversación completa ↗** a la derecha de la ruta. Se abre en otra pestaña del navegador una página con:
 
+- Arriba, un gráfico con una barra por mensaje y sus tokens divididos por tipo (lectura de caché, escritura en caché, entrada y salida), incluidos los de los subagentes que lanzó. Al pasar el ratón se ve el desglose y al hacer clic se salta a ese mensaje. Como en el informe, la altura se ajusta al percentil 95 y las barras que se salen llevan un ▲.
 - Tus mensajes y las respuestas del agente, completos. Las respuestas, los informes de los subagentes y los ficheros `.md` leídos se muestran con su formato markdown (títulos, listas, tablas, código).
 - El razonamiento del modelo, plegado (si el transcript lo guarda).
 - Cada llamada a una herramienta, con su entrada y su resultado plegados. Si son JSON, se muestran con sangría y colores. Los errores aparecen en rojo. Las salidas de más de 20.000 caracteres se recortan y se avisa de ello.
@@ -79,7 +80,27 @@ Desde Mensajes se abre ya situada en ese mensaje, y desde Subagentes con el suba
 
 ### Resumen y gráfico
 
-Las tarjetas de arriba dan los totales con los filtros actuales. El gráfico muestra el consumo por día y separa la sesión principal (azul) de los subagentes (naranja). Un ⚠ encima de una barra indica que ese día se invalidó la caché.
+Las tarjetas de arriba dan los totales con los filtros actuales. El gráfico cambia según el nivel en que estás:
+
+- **Sin sesión elegida** (todos los proyectos o un proyecto): una barra por día. Al hacer clic en una barra se filtra ese día.
+- **Dentro de una sesión** (o de un mensaje o subagente): una barra por cada elemento de la pestaña activa, en orden cronológico, con los mismos filtros que la tabla:
+
+| Pestaña | Una barra por | Al hacer clic |
+|---|---|---|
+| Sesiones | sesión | Muestra sus mensajes. |
+| Mensajes | mensaje | Muestra sus subagentes o sus llamadas. |
+| Subagentes | subagente | Muestra sus llamadas a la API. |
+| Llamadas API | llamada | Abre esa respuesta en la conversación completa. |
+| ⚠ Caché invalidada | llamada que invalidó la caché | Abre esa respuesta en la conversación completa. |
+| Ejecuciones | ejecución de herramienta (siempre en tiempo, sin las esperas de `AskUserQuestion` y `ExitPlanMode`) | Abre esa herramienta en la conversación completa. |
+| Las demás | mensaje | Muestra sus subagentes o sus llamadas. |
+
+A la derecha del título se elige cómo se dividen las barras:
+
+- **Principal / subagentes:** sesión principal (azul) y subagentes (naranja). Es lo que se usa por defecto en el gráfico por día, Sesiones y Mensajes.
+- **Por tipo de token:** lectura de caché, escritura en caché, entrada y salida. Solo aparecen los tipos que cuenta la métrica elegida (por ejemplo, con *Tokens de salida* solo la salida). Es lo que se usa por defecto en Subagentes, Llamadas API y Caché invalidada.
+
+Con la métrica *Tiempo* las barras siempre se dividen en principal y subagentes. Un ⚠ encima de una barra indica que en ese día o elemento se invalidó la caché. En los gráficos por elemento (dentro de una sesión), la altura se ajusta al percentil 95 para que un elemento muy grande no aplaste a los demás; las barras que se salen llegan arriba y llevan un ▲, y su valor real se ve al pasar el ratón. Al pasar el ratón por una barra se ve su desglose.
 
 ### Pestañas
 
@@ -100,7 +121,7 @@ Las cabeceras de columna ordenan la tabla; con un segundo clic se invierte el or
 
 Se puede abrir una pestaña directamente añadiendo su nombre a la dirección: `#projects`, `#sessions`, `#turns`, `#subagents`, `#agentTypes`, `#calls`, `#cache`, `#tools`, `#runs` o `#models`. Por ejemplo, `claude-usage.html#cache`.
 
-La forma completa de la dirección es `#tab=…&p=proyecto&s=id-sesión&t=nº-mensaje&a=id-subagente`, con los parámetros opcionales `type`, `from`, `to`, `m` (métrica) y `q` (búsqueda).
+La forma completa de la dirección es `#tab=…&p=proyecto&s=id-sesión&t=nº-mensaje&a=id-subagente`, con los parámetros opcionales `type`, `from`, `to`, `m` (métrica), `q` (búsqueda) y `st` (división de las barras del gráfico: `agent` o `type`).
 
 ## Cómo se calculan los datos
 
