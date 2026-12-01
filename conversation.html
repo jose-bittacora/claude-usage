@@ -90,6 +90,13 @@ button { font: inherit; color: var(--text); background: var(--surface); border: 
 .tdetail + .tdetail { color: var(--muted); }
 .meta b { color: var(--text-2); font-weight: 600; }
 .tbody { margin: 8px 0 0 6px; padding-left: 14px; border-left: 2px solid var(--border); }
+/* Cada petición a la API: su entrada nueva (adjuntos, sistema), su línea de tokens y su salida */
+.req { margin: 12px 0; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.req > :first-child { margin-top: 0; }
+.req > :last-child { margin-bottom: 0; }
+.info { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%;
+  border: 1px solid var(--muted); color: var(--muted); font: italic 600 10px/1 Georgia, serif; cursor: help; vertical-align: 0; }
+.info:hover { border-color: var(--accent); color: var(--accent); }
 .msg { margin: 8px 0; }
 .who { font-size: 11px; color: var(--muted); margin-bottom: 2px; display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
 .who b { color: var(--text-2); font-weight: 600; }
@@ -244,8 +251,13 @@ function metaLine(m) {
   const u = m.usage;
   const miss = m.miss ? ` <span class="warn" title="${esc(CAUSE[m.miss.cause] + " · " + fmtTok(m.miss.rewritten) + " tokens reescritos")}">⚠ ${esc(CAUSE[m.miss.cause])}</span>` : "";
   const copy = m.copy ? ' <span class="tag" title="Esta respuesta se copió de otra sesión (resume/fork) y se cuenta allí">copiada</span>' : "";
-  return `<div class="meta"${m.id ? ` id="c${esc(m.id)}"` : ""}><span class="model">${esc(shortModel(m.model))}</span> · <b>${fmtTok(sumTok(u))} tokens</b> (${tokBreakdown(u)}) · ${fmtMs(m.ms)}${miss}${copy}</div>`;
+  return `<div class="meta"${m.id ? ` id="c${esc(m.id)}"` : ""}><span class="model">${esc(shortModel(m.model))}</span> · <b>${fmtTok(sumTok(u))} tokens</b> (${tokBreakdown(u)}) · ${fmtMs(m.ms)}${miss}${copy} <span class="info" title="${esc(REQ_HELP)}">i</span></div>`;
 }
+// Explicación de la agrupación por petición (se muestra al pasar el ratón por el icono «i»)
+const REQ_HELP = "Cada bloque con línea azul a la izquierda es una petición a la API.\n\n"
+  + "Contiene su entrada nueva (tu mensaje, adjuntos y mensajes de sistema que la preceden), esta línea de tokens y su salida (texto, razonamiento y herramientas que pide).\n\n"
+  + "Los tokens son los de esta petición: entrada + escritura en caché + lectura de caché incluyen todo el contexto acumulado hasta aquí; salida es solo lo que genera.\n\n"
+  + "Ojo: el resultado de una herramienta se ve dentro de su tarjeta, en este bloque, pero se cobra en la petición siguiente.";
 
 // Si el texto es JSON válido, lo formatea con sangría y colorea claves, cadenas, números y literales
 const JSON_TOKEN = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
@@ -373,11 +385,27 @@ function turnHeader(e, t, top, max) {
   return html + row(tokens) + row(d) + "</div>";
 }
 
+// Mensajes, adjuntos y sistema: eventos que son entrada nueva de la siguiente petición (los resultados con herramienta van dentro de su tarjeta)
+const isRequestInput = (e) => e.k === "user" || e.k === "system" || e.k === "attachment" || (e.k === "result" && !RESULTS_WITH_TOOL.has(e.id));
+
 function renderEvents(events, top, turns = {}) {
   let html = "", open = false;
+  // Grupo de la petición en curso: null (ninguno), "in" (acumulando su entrada) u "out" (ya pintando su salida)
+  let req = null;
+  const closeReq = () => { if (req) html += "</div>"; req = null; };
+  const openReq = (phase) => { closeReq(); html += '<div class="req">'; req = phase; };
   const max = Math.max(1, ...Object.values(turns).map(turnTotal));
   events.forEach((e) => {
-    if (e.meta !== undefined) html += metaLine(e.meta);
+    // El primer bloque de cada respuesta trae su línea de tokens: abre grupo salvo que ya haya entrada acumulada
+    if (e.meta !== undefined) {
+      if (req !== "in") openReq("out");
+      req = "out";
+      html += metaLine(e.meta);
+    } else if (isRequestInput(e)) {
+      if (req !== "in") openReq("in");
+    } else if (e.k === "turn") {
+      closeReq();
+    }
     switch (e.k) {
       case "turn":
         // Cierra el bloque del turno anterior y abre uno nuevo
@@ -418,6 +446,7 @@ function renderEvents(events, top, turns = {}) {
         break;
     }
   });
+  closeReq();
   if (open) html += "</div></section>";
   return html || '<p class="empty">Sin eventos.</p>';
 }
